@@ -1,0 +1,34 @@
+{
+  "version": "IoT-18",
+  "model": "PLS (11 composantes)",
+  "n_components": 11,
+  "n_features": 18,
+  "input": "18 canaux bruts du capteur (ch_1..ch_18)",
+  "preprocessing": "normalisation par la somme des canaux",
+  "data_source": "SIMULÉ à partir du dataset NIR (18 blocs de bandes)",
+  "simulated": true,
+  "target": "Fat",
+  "n_samples": 1224,
+  "n_cows": 41,
+  "n_train_cows": 32,
+  "n_test_cows": 9,
+  "test_MAE_grouped": 0.07227726199412682,
+  "test_RMSE_grouped": 0.09456690042718105,
+  "test_R2_grouped": 0.9864788969485132,
+  "robustness": {
+    "n_splits": 20,
+    "MAE_mean": 0.0561807281007634,
+    "MAE_min": 0.044567720913270964,
+    "MAE_max": 0.06672891752422414,
+    "R2_mean": 0.9836418481751241,
+    "R2_min": 0.9607329167842199
+  },
+  "domain": {
+    "t2_limit": 52.81053196433026,
+    "q_limit": 0.002898762506352408,
+    "percentile": 99,
+    "test_out_of_domain": 24,
+    "test_n": 254
+  },
+  "warning": "Modèle entraîné sur des canaux SIMULÉS à partir d'un spectromètre NIR : à ré-entraîner sur les mesures réelles du capteur avant toute utilisation."
+}

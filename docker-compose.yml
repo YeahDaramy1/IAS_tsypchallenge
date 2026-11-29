@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: ias-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ias}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ias_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ias}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  fastapi-ai:
+    build: ./fastapi-ai
+    container_name: ias-fastapi-ai
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ias}:${POSTGRES_PASSWORD:-ias_dev_password}@postgres:5432/${POSTGRES_DB:-ias}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000","http://localhost:3001"]}
+      # Laisser vide = pas de clé. Sinon les appels /api/v1/iot/* exigent l'en-tête X-API-Key.
+      MILKSCAN_API_KEY: ${MILKSCAN_API_KEY:-}
+    ports:
+      - "${AI_PORT:-8000}:8000"
+
+volumes:
+  pgdata:

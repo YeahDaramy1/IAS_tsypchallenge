@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MilkScan AI — Test</title>
+<style>
+  :root {
+    --bg: #f6f7f4; --card: #ffffff; --ink: #1d2a24; --muted: #6a756f;
+    --line: #e2e6e1; --accent: #2f7d5b; --accent-soft: #e5f2eb;
+    --warn: #9a5b00; --warn-soft: #fdf3e2; --err: #b3261e; --err-soft: #fbe9e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121614; --card: #1b201d; --ink: #e6ece8; --muted: #9aa59f;
+      --line: #2c332f; --accent: #5cc392; --accent-soft: #1f3329;
+      --warn: #f0b45a; --warn-soft: #2e2617; --err: #ff8a80; --err-soft: #3a1f1d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  select, textarea, input { width: 100%; font: inherit; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  input[type=checkbox] { width: auto; margin-right: 6px; }
+  textarea { min-height: 110px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; resize: vertical; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 16px;
+    background: var(--accent); color: #fff; cursor: pointer; margin-top: 12px; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .result { margin-top: 16px; padding: 16px; border-radius: 10px; background: var(--accent-soft); }
+  .result .big { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .err { color: var(--err); margin-top: 10px; font-size: 14px; }
+  .warn { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 12px 16px; font-size: 13px; margin: 0 0 16px; }
+  canvas { width: 100%; height: 220px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; }
+  td.msg { text-align: left; color: var(--muted); }
+  th { color: var(--muted); font-weight: 600; }
+  .tablewrap { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .badge.normal { background: var(--accent-soft); color: var(--accent); }
+  .badge.watch { background: var(--warn-soft); color: var(--warn); }
+  .badge.abnormal { background: var(--err-soft); color: var(--err); }
+  .badge.unknown, .badge.not_interpreted { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+  .switch { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 3px; background: var(--card); margin-bottom: 16px; }
+  .switch button { margin: 0; background: transparent; color: var(--muted); padding: 8px 14px; }
+  .switch button.on { background: var(--accent); color: #fff; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>MilkScan AI</h1>
+  <p class="sub">Page de test de l'API <code>/api/v1</code>. Documentation complète : <a href="/docs">/docs</a>.</p>
+
+  <div class="switch" role="tablist" aria-label="Modèle">
+    <button data-tab="sensors">Capteurs pH / conductivité (V8)</button>
+    <button data-tab="iot">Capteur IoT · 18 canaux</button>
+  </div>
+
+  <!-- ================= Capteurs V8 ================= -->
+  <section id="tab-sensors">
+    <p class="sub">pH (SEN0161), conductivité (DFR0300), température (DS18B20), turbidité (SEN0189), résazurine (si le test est réalisé).
+      L'API calcule la conductivité à 25 °C et des indicateurs <b>indicatifs</b>. La classification GOOD/BAD n'apparaît qu'une fois un modèle entraîné sur de vraies mesures avec des labels de laboratoire.</p>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Mesure</h2>
+        <label for="preset">Exemples fictifs</label>
+        <select id="preset">
+          <option value="">— choisir —</option>
+          <option value='{"ph":6.68,"conductivity_uScm":4600,"temperature_C":20,"turbidity_raw":0.62}'>Lait habituel</option>
+          <option value='{"ph":6.95,"conductivity_uScm":7200,"temperature_C":20,"turbidity_raw":0.7}'>Conductivité élevée (mammite ?)</option>
+          <option value='{"ph":6.15,"conductivity_uScm":5000,"temperature_C":4,"turbidity_raw":0.55}'>Lait acidifié</option>
+          <option value='{"ph":6.5,"conductivity_uScm":4300,"temperature_C":45}'>Température de mesure hors protocole</option>
+        </select>
+        <div class="fields" style="margin-top:12px">
+          <div><label for="s_id">Identifiant (facultatif)</label><input id="s_id" placeholder="TANK-1"></div>
+          <div><label for="s_ph">pH *</label><input id="s_ph" type="number" step="0.01" min="0" max="14"></div>
+          <div><label for="s_ec">Conductivité (µS/cm) *</label><input id="s_ec" type="number" step="1" min="0"></div>
+          <div><label for="s_t">Température (°C) *</label><input id="s_t" type="number" step="0.1"></div>
+          <div><label for="s_turb">Turbidité brute</label><input id="s_turb" type="number" step="0.01"></div>
+          <div><label for="s_resa">Score résazurine</label><input id="s_resa" type="number" step="0.1"></div>
+        </div>
+        <label style="margin-top:12px;display:flex;align-items:center"><input type="checkbox" id="s_comp">La sonde compense déjà la conductivité à 25 °C</label>
+        <button id="s_btn">Analyser</button>
+        <div class="err" id="s_err"></div>
+      </section>
+
+      <section class="card">
+        <h2>Résultat</h2>
+        <div id="s_res"><p class="sub">Saisir une mesure puis « Analyser ».</p></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= IoT 18 canaux ================= -->
+  <section id="tab-iot" hidden>
+    <p class="sub">Matière grasse (%) à partir des 18 valeurs d'un capteur multi-bandes (ch_1 … ch_18, ordre de l'AS7265x : 410 → 940 nm).</p>
+    <div class="warn" id="i_warn" hidden></div>
+    <div class="stats" id="i_stats"></div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Une mesure</h2>
+        <label for="i_sample">Exemple de test (vache inconnue du modèle)</label>
+        <select id="i_sample"><option value="">— choisir —</option></select>
+        <label for="i_vals" style="margin-top:12px">Ou coller les 18 valeurs</label>
+        <textarea id="i_vals" placeholder="4.66, 5.05, 5.56, …"></textarea>
+        <button id="i_btn">Prédire</button>
+        <div class="err" id="i_err"></div>
+        <div id="i_res"></div>
+      </section>
+      <section class="card">
+        <h2>Canaux du capteur</h2>
+        <canvas id="chart" width="900" height="300"></canvas>
+        <p class="sub" style="margin:8px 0 0;font-size:13px">Valeur par canal (1 → 18).</p>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <h2>Lot (CSV)</h2>
+      <label for="i_file">CSV avec les colonnes ch_1..ch_18 (Cow_ID et Fat facultatives pour comparer)</label>
+      <input type="file" id="i_file" accept=".csv,text/csv">
+      <div class="row">
+        <button id="i_csv">Prédire le fichier</button>
+        <button id="i_all" class="ghost">Tester tous les exemples</button>
+      </div>
+      <div class="err" id="i_err2"></div>
+      <div id="i_res2" style="margin-top:16px"></div>
+    </section>
+  </section>
+
+  <p class="footer">Estimations de recherche. Ces mesures ne prouvent pas la sécurité microbiologique du lait.</p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const d = data.detail;
+    throw new Error(Array.isArray(d) ? d.map(e => `${e.loc.slice(1).join(".")} : ${e.msg}`).join(" · ") : (d || r.statusText));
+  }
+  return data;
+}
+const postJSON = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const stat = (label, value) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+const badge = (status, label) => `<span class="badge ${status}">${esc(label)}</span>`;
+
+// ---------- Onglets ----------
+function showTab(name) {
+  document.querySelectorAll(".switch button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  $("tab-sensors").hidden = name !== "sensors";
+  $("tab-iot").hidden = name !== "iot";
+  history.replaceState(null, "", name === "iot" ? "#iot" : location.pathname);
+  if (name === "iot") initIot();
+}
+document.querySelectorAll(".switch button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+window.addEventListener("hashchange", () => showTab(location.hash === "#iot" ? "iot" : "sensors"));
+
+// ---------- Capteurs V8 ----------
+const num = (id) => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
+
+$("preset").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  const p = JSON.parse(e.target.value);
+  $("s_ph").value = p.ph ?? ""; $("s_ec").value = p.conductivity_uScm ?? ""; $("s_t").value = p.temperature_C ?? "";
+  $("s_turb").value = p.turbidity_raw ?? ""; $("s_resa").value = p.resazurin_score ?? "";
+});
+
+$("s_btn").addEventListener("click", async () => {
+  $("s_err").textContent = "";
+  const body = { ph: num("s_ph"), conductivity_uScm: num("s_ec"), temperature_C: num("s_t"),
+                 turbidity_raw: num("s_turb"), resazurin_score: num("s_resa"),
+                 ec_temperature_compensated: $("s_comp").checked };
+  if ($("s_id").value.trim()) body.sample_id = $("s_id").value.trim();
+  if ([body.ph, body.conductivity_uScm, body.temperature_C].some(v => v === null)) {
+    $("s_err").textContent = "pH, conductivité et température sont obligatoires."; return;
+  }
+  const btn = $("s_btn"); btn.disabled = true;
+  try {
+    const r = await postJSON("/api/v1/sensors/analyze", body);
+    const c = r.classification;
+    $("s_res").innerHTML = `
+      <div class="result" style="background:var(${{ normal: "--accent-soft", watch: "--warn-soft", abnormal: "--err-soft" }[r.overall_status] || "--bg"})">
+        <div style="color:var(--muted);font-size:13px">État global (pH + conductivité)</div>
+        <div class="big">${badge(r.overall_status, r.overall_status_label)}</div>
+        <div style="margin-top:6px">Conductivité à 25 °C : <b>${r.conductivity_25C_mScm ?? "—"} mS/cm</b></div>
+      </div>
+      <div class="tablewrap" style="margin-top:12px"><table>
+        <thead><tr><th>Mesure</th><th>Valeur</th><th>Statut</th><th style="text-align:left">Commentaire</th></tr></thead>
+        <tbody>${r.indicators.map(i => `<tr><td>${esc(i.label)}</td><td>${i.value ?? "—"} ${esc(i.unit)}</td>
+          <td>${badge(i.status, i.status_label)}</td><td class="msg">${esc(i.message)}</td></tr>`).join("")}</tbody>
+      </table></div>
+      <div style="margin-top:12px;font-size:14px"><b>Classification GOOD/BAD :</b>
+        ${c.available ? `${badge(c.label === "GOOD" ? "normal" : "abnormal", c.label)} P(BAD) = ${c.probability_bad}` : `<span style="color:var(--muted)">${esc(c.reason)}</span>`}</div>
+      <p class="footer" style="margin-top:8px">${esc(r.disclaimer)}</p>`;
+  } catch (e) { $("s_err").textContent = e.message; }
+  btn.disabled = false;
+});
+
+// ---------- IoT 18 canaux ----------
+let EXAMPLES = [], iotReady = false;
+
+async function initIot() {
+  if (iotReady) return; iotReady = true;
+  try {
+    const m = await api("/api/v1/iot/model");
+    if (m.simulated) { $("i_warn").textContent = "⚠ " + m.warning; $("i_warn").hidden = false; }
+    const r = m.metrics_unknown_cows;
+    $("i_stats").innerHTML = stat("MAE test (vaches inconnues)", r.mae?.toFixed(4) ?? "—") +
+      stat("R² test", r.r2?.toFixed(4) ?? "—") +
+      stat("MAE sur 20 découpages", r.mae_range_20_splits?.[0] != null ? `${r.mae_range_20_splits[0].toFixed(3)}–${r.mae_range_20_splits[1].toFixed(3)}` : "—") +
+      stat("Données d'entraînement", `${m.trained_on.samples} mesures · ${m.trained_on.cows} vaches`);
+    EXAMPLES = await api("/api/v1/iot/examples");
+    $("i_sample").innerHTML = `<option value="">— choisir —</option>` + EXAMPLES.map((e, i) =>
+      `<option value="${i}">#${i + 1} · vache ${esc(e.cow_id)} · Fat labo ${e.fat_lab_percent.toFixed(2)}</option>`).join("");
+  } catch (e) { $("i_err").textContent = e.message; iotReady = false; }
+}
+
+function parseVals(text) {
+  const vals = text.split(/[\s,;]+/).filter(Boolean).map(v => {
+    const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Valeur invalide : « ${v} »`); return n;
+  });
+  if (vals.length !== 18) throw new Error(`${vals.length} valeurs trouvées, 18 attendues.`);
+  return vals;
+}
+
+function draw(vals) {
+  const c = $("chart"), ctx = c.getContext("2d"), css = getComputedStyle(document.documentElement);
+  ctx.clearRect(0, 0, c.width, c.height);
+  const min = Math.min(...vals), max = Math.max(...vals), pad = 30, W = c.width - 2 * pad, H = c.height - 2 * pad;
+  ctx.strokeStyle = css.getPropertyValue("--line"); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, pad); ctx.lineTo(pad, pad + H); ctx.lineTo(pad + W, pad + H); ctx.stroke();
+  ctx.fillStyle = css.getPropertyValue("--muted"); ctx.font = "18px system-ui";
+  ctx.fillText(max.toFixed(3), pad + 4, pad - 8); ctx.fillText(min.toFixed(3), pad + 4, pad + H - 6);
+  ctx.strokeStyle = css.getPropertyValue("--accent"); ctx.lineWidth = 2.5; ctx.beginPath();
+  vals.forEach((v, i) => { const x = pad + i / (vals.length - 1) * W, y = pad + H - (v - min) / (max - min || 1) * H; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+}
+
+$("i_sample").addEventListener("change", (e) => {
+  const s = EXAMPLES[e.target.value]; if (!s) return;
+  $("i_vals").value = s.channels.join(", "); draw(s.channels); $("i_res").innerHTML = "";
+});
+$("i_vals").addEventListener("input", () => { try { draw(parseVals($("i_vals").value)); } catch {} });
+
+$("i_btn").addEventListener("click", async () => {
+  $("i_err").textContent = ""; $("i_res").innerHTML = "";
+  const btn = $("i_btn"); btn.disabled = true;
+  try {
+    const vals = parseVals($("i_vals").value); draw(vals);
+    const p = await postJSON("/api/v1/iot/predict", { channels: vals });
+    const s = EXAMPLES[$("i_sample").value];
+    const same = s && s.channels.join(", ") === $("i_vals").value;
+    $("i_res").innerHTML = `<div class="result">
+      <div style="color:var(--muted);font-size:13px">Matière grasse prédite</div>
+      <div class="big">${p.fat_percent.toFixed(3)} %</div>
+      ${same ? `<div>Valeur laboratoire : <b>${s.fat_lab_percent.toFixed(2)} %</b> · erreur : <b>${Math.abs(s.fat_lab_percent - p.fat_percent).toFixed(3)}</b></div>` : ""}
+      <div style="margin-top:8px">${p.reliable ? badge("normal", "Mesure fiable") : badge("abnormal", "Mesure inhabituelle — à refaire")}
+        <span style="color:var(--muted);font-size:13px">T² ${p.quality.t2.toFixed(1)} / ${p.quality.t2_limit.toFixed(1)} · Q ${(p.quality.q_ratio * 100).toFixed(0)} % du seuil</span></div>
+    </div>`;
+  } catch (e) { $("i_err").textContent = e.message; }
+  btn.disabled = false;
+});
+
+function table(rows) {
+  const lab = rows.filter(r => r.fat_lab_percent != null);
+  const mae = lab.length ? lab.reduce((a, r) => a + r.abs_error, 0) / lab.length : null;
+  return `<div class="stats">${stat("Lignes", rows.length)}${mae != null ? stat("MAE du lot", mae.toFixed(4)) : ""}${stat("Inhabituelles", rows.filter(r => !r.reliable).length)}</div>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>Vache</th><th>Fat prédite</th><th>Fat labo</th><th>Erreur</th><th>Fiabilité</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.row}</td><td>${esc(r.cow_id ?? "")}</td><td>${r.fat_percent.toFixed(3)}</td>
+      <td>${r.fat_lab_percent?.toFixed(2) ?? ""}</td><td>${r.abs_error?.toFixed(3) ?? ""}</td>
+      <td>${r.reliable ? badge("normal", "OK") : badge("abnormal", "Inhabituelle")}</td></tr>`).join("") + `</tbody></table></div>`;
+}
+
+$("i_csv").addEventListener("click", async () => {
+  $("i_err2").textContent = "";
+  const f = $("i_file").files[0]; if (!f) { $("i_err2").textContent = "Choisir un fichier CSV."; return; }
+  const btn = $("i_csv"); btn.disabled = true;
+  try {
+    const fd = new FormData(); fd.append("file", f);
+    const { results } = await api("/api/v1/iot/predict/csv", { method: "POST", body: fd });
+    $("i_res2").innerHTML = table(results);
+  } catch (e) { $("i_err2").textContent = e.message; }
+  btn.disabled = false;
+});
+
+$("i_all").addEventListener("click", async () => {
+  $("i_err2").textContent = "";
+  const btn = $("i_all"); btn.disabled = true;
+  try {
+    const { predictions } = await postJSON("/api/v1/iot/predict/batch",
+      { measurements: EXAMPLES.map(e => ({ channels: e.channels, measurement_id: e.measurement_id })) });
+    $("i_res2").innerHTML = table(predictions.map((p, i) => ({
+      row: i + 1, cow_id: EXAMPLES[i].cow_id, fat_percent: p.fat_percent, reliable: p.reliable,
+      fat_lab_percent: EXAMPLES[i].fat_lab_percent, abs_error: Math.abs(EXAMPLES[i].fat_lab_percent - p.fat_percent) })));
+  } catch (e) { $("i_err2").textContent = e.message; }
+  btn.disabled = false;
+});
+
+showTab(location.hash === "#iot" ? "iot" : "sensors");
+</script>
+</body>
+</html>
