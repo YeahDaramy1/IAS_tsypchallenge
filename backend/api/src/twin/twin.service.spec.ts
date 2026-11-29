@@ -64,11 +64,11 @@ const snap = (sessionId: string, simTime: number): TwinSnapshot => ({
   batches: [],
 });
 
-describe('TwinService', () => {
+describe('TwinService (sans base de données)', () => {
   let svc: TwinService;
   beforeEach(() => (svc = new TwinService()));
 
-  it('stocke le dernier état, l’historique et les nouveaux événements', () => {
+  it('stocke le dernier état, l’historique et les nouveaux événements', async () => {
     svc.ingest({
       snapshot: snap('A', 1),
       events: [
@@ -82,17 +82,17 @@ describe('TwinService', () => {
         { id: 2, t: 2, clock: '', level: 'info', text: 'suite' },
       ],
     });
-    expect(svc.getState().snapshot?.simTime).toBe(2);
-    expect(svc.getState().connected).toBe(true);
-    expect(svc.getHistory().length).toBe(2);
-    expect(svc.getEvents().map((e) => e.text)).toEqual([
-      'Production lancée',
-      'suite',
-    ]);
+    const st = await svc.getState();
+    expect(st.snapshot?.simTime).toBe(2);
+    expect(st.connected).toBe(true);
+    expect(st.storage.persistence).toBe('mémoire');
+    expect((await svc.getHistory()).length).toBe(2);
+    const events = await svc.getEvents();
+    expect(events.map((e) => e.text)).toEqual(['Production lancée', 'suite']);
     expect(svc.getSensor('TT-303')?.value).toBe(73.1);
   });
 
-  it('réinitialise l’historique quand la session du jumeau change', () => {
+  it('réinitialise l’historique quand la session du jumeau change', async () => {
     svc.ingest({
       snapshot: snap('A', 1),
       events: [{ id: 5, t: 1, clock: '', level: 'info', text: 'x' }],
@@ -103,8 +103,9 @@ describe('TwinService', () => {
         { id: 1, t: 0, clock: '', level: 'info', text: 'nouvelle session' },
       ],
     });
-    expect(svc.getHistory().length).toBe(1);
-    expect(svc.getEvents().map((e) => e.text)).toEqual(['nouvelle session']);
+    expect((await svc.getHistory()).length).toBe(1);
+    const events = await svc.getEvents();
+    expect(events.map((e) => e.text)).toEqual(['nouvelle session']);
   });
 
   it('rejette une charge utile invalide', () => {

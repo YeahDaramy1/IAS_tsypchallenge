@@ -132,8 +132,43 @@ function Kpi({ label, value, sub, t = "default" }: { label: string; value: React
 const axis = { stroke: "#64748b", fontSize: 10 };
 const tip = { contentStyle: { background: "#0f172a", border: "1px solid #334155", fontSize: 11 }, labelStyle: { color: "#94a3b8" } };
 
+interface Storage { persistence: string; connected: boolean; url: string | null; error: string | null; counts: Record<string, number> | null }
+interface SessionRow { id: string; scenarioName: string | null; startedAt?: string; lastSeen?: string; lastState: string | null; measurements: number; events?: number; released?: number }
+interface StoredBatch extends Batch { sessionId: string; scenarioName?: string; updatedAt?: string }
+
+/** Données persistées (PostgreSQL) : rafraîchies toutes les 10 s. */
+function useStored() {
+  const [storage, setStorage] = useState<Storage | null>(null);
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [batches, setBatches] = useState<StoredBatch[]>([]);
+  useEffect(() => {
+    let stop = false;
+    const load = async () => {
+      try {
+        const [a, b, c] = await Promise.all([fetch(`${API}/storage`), fetch(`${API}/sessions?limit=15`), fetch(`${API}/batches?limit=50`)]);
+        if (stop) return;
+        setStorage(await a.json());
+        setSessions(await b.json());
+        setBatches(await c.json());
+      } catch {
+        if (!stop) setStorage(null);
+      }
+    };
+    void load();
+    const h = window.setInterval(load, 10000);
+    return () => {
+      stop = true;
+      window.clearInterval(h);
+    };
+  }, []);
+  return { storage, sessions, batches };
+}
+
+const fmtDate = (v?: string) => (v ? new Date(v).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "medium" }) : "—");
+
 export default function Dashboard() {
   const { snap, history, events, api, lastRx } = useTwinFeed();
+  const { storage, sessions, batches } = useStored();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const h = window.setInterval(() => setNow(Date.now()), 1000);
@@ -159,6 +194,12 @@ export default function Dashboard() {
             Machine : {live ? "données en direct" : snap ? "plus de données reçues" : "aucune donnée"}
           </span>
           {snap && <span className="font-mono text-slate-400">heure simulée {snap.clock}</span>}
+          <span
+            className={`rounded border px-2 py-0.5 font-semibold ${storage?.persistence === "postgresql" ? TONE.ok : TONE.warn}`}
+            title={storage?.error ?? storage?.url ?? ""}
+          >
+            Stockage : {storage?.persistence === "postgresql" ? "PostgreSQL ✓" : "mémoire (non persistant)"}
+          </span>
           <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-bold text-amber-300">DONNÉES SIMULÉES</span>
           <Link href="/usine-3d" className="rounded border border-sky-600 bg-sky-900/50 px-2 py-0.5 font-semibold text-sky-200 hover:bg-sky-800/60">
             Ouvrir le jumeau 3D ↗
@@ -376,6 +417,91 @@ export default function Dashboard() {
                   {e.equipmentId && <span className="text-sky-400">{e.equipmentId}</span>}
                 </div>
               ))}
+            </div>
+          </Card>
+          {/* Historique persistant */}
+          <Card title={`Historique enregistré — ${storage?.persistence === "postgresql" ? "PostgreSQL" : "mémoire uniquement"}`} className="xl:col-span-12">
+            {storage?.counts && (
+              <div className="mb-2 flex flex-wrap gap-3 text-[11px] text-slate-400">
+                {Object.entries(storage.counts).map(([k, v]) => (
+                  <span key={k}>
+                    {k} : <b className="font-mono text-slate-200">{v.toLocaleString("fr-FR")}</b>
+                  </span>
+                ))}
+              </div>
+            )}
+            {storage?.persistence !== "postgresql" && (
+              <p className="mb-2 text-[11px] text-amber-300">
+                PostgreSQL injoignable ({storage?.error ?? "API hors ligne"}) : l&apos;historique est perdu au redémarrage de l&apos;API. Démarrer la base :{" "}
+                <code className="rounded bg-slate-800 px-1">docker compose up -d postgres</code>
+              </p>
+            )}
+            <div className="grid gap-3 xl:grid-cols-2">
+              <div className="overflow-x-auto">
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Sessions de production</div>
+                <table className="w-full whitespace-nowrap text-left text-[11px]">
+                  <thead className="text-slate-400">
+                    <tr>
+                      {["Début", "Dernier envoi", "Scénario", "Dernier état", "Mesures", "Événements", "Lots libérés", ""].map((h) => (
+                        <th key={h} className="py-1 pr-2 font-semibold">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sessions.map((x) => (
+                      <tr key={x.id} className={`border-t border-slate-800 ${x.id === snap.sessionId ? "bg-sky-950/40" : ""}`}>
+                        <td className="py-1 pr-2 font-mono">{fmtDate(x.startedAt)}</td>
+                        <td className="py-1 pr-2 font-mono">{fmtDate(x.lastSeen)}</td>
+                        <td className="py-1 pr-2">{x.scenarioName ?? "—"}</td>
+                        <td className="py-1 pr-2">{x.lastState ?? "—"}</td>
+                        <td className="py-1 pr-2 font-mono">{x.measurements}</td>
+                        <td className="py-1 pr-2 font-mono">{x.events ?? "—"}</td>
+                        <td className="py-1 pr-2 font-mono">{x.released ?? "—"}</td>
+                        <td className="py-1 pr-2">
+                          <a className="text-sky-300 hover:underline" href={`${API}/export.csv?session=${encodeURIComponent(x.id)}`}>
+                            CSV
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="overflow-x-auto">
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Traçabilité des lots (toutes sessions)</div>
+                <table className="w-full whitespace-nowrap text-left text-[11px]">
+                  <thead className="text-slate-400">
+                    <tr>
+                      {["Mise à jour", "Lot", "Ferme", "MilkScan AI", "Pasteurisation", "Cuve", "Vérification", "Statut"].map((h) => (
+                        <th key={h} className="py-1 pr-2 font-semibold">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batches.map((b) => (
+                      <tr key={`${b.sessionId}-${b.id}`} className="border-t border-slate-800">
+                        <td className="py-1 pr-2 font-mono">{fmtDate(b.updatedAt)}</td>
+                        <td className="py-1 pr-2 font-mono text-sky-200">{b.id}</td>
+                        <td className="py-1 pr-2 text-slate-300">{b.farm}</td>
+                        <td className="py-1 pr-2">{b.milkscan ?? "—"}</td>
+                        <td className="py-1 pr-2">
+                          {b.pasteurization}
+                          {b.diversions ? ` (${b.diversions} dériv.)` : ""}
+                        </td>
+                        <td className="py-1 pr-2 font-mono">{b.tankId ?? "—"}</td>
+                        <td className="py-1 pr-2">{b.verification ?? "—"}</td>
+                        <td className="py-1 pr-2">
+                          <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${TONE[tone(b.release)]}`}>{b.release === "EN_ATTENTE" ? "EN ATTENTE" : b.release}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </Card>
           <p className="text-[10px] text-amber-300/80 xl:col-span-12">

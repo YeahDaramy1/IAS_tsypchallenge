@@ -184,7 +184,9 @@ export function startPublisher(getSim: () => SimState) {
     lastTime = s.time;
     lastScenario = s.scenarioId;
     const fresh = s.events.filter((e) => e.id > lastEventId);
-    if (!fresh.length && now - lastSend < 1000) return;
+    // Machine à l'arrêt / terminée / en pause : battement toutes les 5 s (évite de remplir la base inutilement)
+    const idle = !s.cip.active && (!s.started || s.finished || s.paused || s.emergency);
+    if (!fresh.length && now - lastSend < (idle ? 5000 : 1000)) return;
     inFlight = true;
     try {
       const ctrl = new AbortController();

@@ -99,18 +99,49 @@ Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 
 ## Module `twin` — données du jumeau numérique 3D
 
-Reçoit les données **simulées** envoyées par le jumeau (`frontend/web-app`, route `/usine-3d`) et les diffuse au
-tableau de bord (`/dashboard`).
+Reçoit les données **simulées** envoyées par le jumeau (`frontend/web-app`, route `/usine-3d`), les **enregistre
+dans PostgreSQL** et les diffuse en temps réel au tableau de bord (`/dashboard`).
+
+### Base de données
+
+`DATABASE_URL` (défaut : `postgresql://ias:ias_dev_password@localhost:5433/ias`, identique au service `postgres`
+du `docker-compose.yml` du projet). Démarrer la base :
+
+```bash
+docker compose up -d postgres
+```
+
+Le schéma `twin` est créé automatiquement au démarrage (aucune migration à lancer) :
+
+| Table | Contenu |
+|---|---|
+| `twin.sessions` | une ligne par session du jumeau (scénario, début, dernier envoi, dernier état) |
+| `twin.measurements` | une ligne par envoi (≈ 1 / s en marche, 1 / 5 s à l'arrêt) : état, étape, lot, débit, T chambreur, T requise, régénération, tank tampon, eau chaude, NEP, conformité, position FDV |
+| `twin.snapshots` | état complet JSONB (capteurs, vannes, pompes, cuves, lots) toutes les 5 s et à chaque événement |
+| `twin.events` | journal des événements (unique par session + id) |
+| `twin.batches` | traçabilité des lots (décision MilkScan AI, pasteurisation, dérivations, cuve, vérification, statut) |
+
+Les écritures sont ordonnées et non bloquantes. Si PostgreSQL est injoignable, l'API continue **en mémoire**
+et retente la connexion toutes les 30 s (`GET /api/v1/twin/storage` indique le mode). Après un redémarrage de
+l'API, le dernier état, l'historique et les événements sont relus depuis la base. `DATABASE_URL=` (vide)
+désactive la persistance.
+
+### Endpoints
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| POST | `/api/v1/twin/telemetry` | `{ snapshot, events[] }` envoyé par le jumeau (≈ 1 / s) |
-| GET | `/api/v1/twin/state` | dernier état + `connected` (données reçues < 5 s) |
-| GET | `/api/v1/twin/history?limit=600` | historique (débit, températures) — 30 min max |
-| GET | `/api/v1/twin/events?limit=200` | derniers événements (1000 max) |
+| POST | `/api/v1/twin/telemetry` | `{ snapshot, events[] }` envoyé par le jumeau |
+| GET | `/api/v1/twin/state` | dernier état + `connected` (données reçues < 5 s), `storage`, `fromDatabase` |
+| GET | `/api/v1/twin/storage` | mode de stockage + nombre de lignes par table |
+| GET | `/api/v1/twin/history?limit=600&session=` | mesures (session courante par défaut) |
+| GET | `/api/v1/twin/events?limit=200&session=` | événements |
+| GET | `/api/v1/twin/sessions?limit=20` | sessions enregistrées |
+| GET | `/api/v1/twin/batches?limit=100&session=` | traçabilité des lots (toutes sessions) |
 | GET | `/api/v1/twin/sensors/:id` | dernière valeur d'un capteur (ex. `TT-303`) |
+| GET | `/api/v1/twin/sensors/:id/history?limit=720&session=` | historique d'un capteur (résolution 5 s) |
+| GET | `/api/v1/twin/export.csv?session=` | export CSV des mesures |
 | GET | `/api/v1/twin/stream` | flux temps réel Server-Sent Events (`snapshot`, `events`, `reset`, `ping`) |
-| DELETE | `/api/v1/twin` | efface les données |
+| DELETE | `/api/v1/twin?database=true` | efface le cache (et la base si `database=true`) |
 
-Stockage en mémoire. Variables : `PORT` (3001), `CORS_ORIGIN` (défaut `http://localhost:3000`),
-`TWIN_API_KEY` (optionnelle, en-tête `X-API-Key`). Tests : `npx jest` (`src/twin/twin.service.spec.ts`).
+Variables : `PORT` (3001), `CORS_ORIGIN` (défaut `http://localhost:3000`), `DATABASE_URL`, `TWIN_API_KEY`
+(optionnelle, en-tête `X-API-Key`). Tests : `npx jest` ; test d'intégration PostgreSQL : `TWIN_TEST_DATABASE_URL=postgresql://ias:ias_dev_password@localhost:5433/ias npx jest`.

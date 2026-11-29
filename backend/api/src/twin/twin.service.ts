@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Subject } from 'rxjs';
+import { TwinRepository, type StorageInfo } from './twin.repository';
 import type {
   TwinEvent,
   TwinHistoryPoint,
@@ -7,7 +8,7 @@ import type {
   TwinSnapshot,
 } from './twin.types';
 
-const MAX_HISTORY = 1800; // ~30 min à 1 envoi / s
+const MAX_HISTORY = 1800; // ~30 min à 1 envoi / s (cache mémoire)
 const MAX_EVENTS = 1000;
 
 export type TwinMessage =
@@ -16,8 +17,8 @@ export type TwinMessage =
   | { type: 'reset'; data: { sessionId: string } };
 
 /**
- * Stockage en mémoire des données du jumeau numérique (dernier état, historique, événements)
- * et diffusion temps réel aux tableaux de bord abonnés (SSE).
+ * Données du jumeau numérique : cache mémoire (dernier état, historique récent, événements)
+ * pour la diffusion temps réel (SSE), et persistance PostgreSQL via TwinRepository.
  */
 @Injectable()
 export class TwinService {
@@ -27,6 +28,8 @@ export class TwinService {
   private events: TwinEvent[] = [];
   private lastEventId = 0;
   readonly stream = new Subject<TwinMessage>();
+
+  constructor(@Optional() private readonly repo?: TwinRepository) {}
 
   ingest(payload: TwinPayload) {
     const s = payload?.snapshot;
@@ -70,11 +73,13 @@ export class TwinService {
       this.stream.next({ type: 'events', data: fresh });
     }
     this.stream.next({ type: 'snapshot', data: s });
+    this.repo?.record(s, fresh);
     return {
       ok: true,
       received: s.sentAt,
       newEvents: fresh.length,
       lastEventId: this.lastEventId,
+      storage: this.storage().persistence,
     };
   }
 
@@ -85,7 +90,30 @@ export class TwinService {
     this.stream.next({ type: 'reset', data: { sessionId } });
   }
 
-  getState() {
+  storage(): StorageInfo {
+    return (
+      this.repo?.info() ?? {
+        persistence: 'mémoire',
+        connected: false,
+        url: null,
+        error: 'non configuré',
+      }
+    );
+  }
+
+  /** Dernier état ; après un redémarrage de l'API, relu depuis PostgreSQL. */
+  async getState() {
+    if (!this.latest && this.repo?.isReady) {
+      const last = await this.repo.latestSnapshot();
+      if (last)
+        return {
+          connected: false,
+          receivedAt: last.receivedAt,
+          snapshot: last.snapshot,
+          storage: this.storage(),
+          fromDatabase: true,
+        };
+    }
     return {
       connected:
         this.receivedAt !== null && Date.now() - this.receivedAt < 5000,
@@ -93,24 +121,88 @@ export class TwinService {
         ? new Date(this.receivedAt).toISOString()
         : null,
       snapshot: this.latest,
+      storage: this.storage(),
+      fromDatabase: false,
     };
   }
 
-  getHistory(limit = 600) {
-    return this.history.slice(-Math.max(1, Math.min(limit, MAX_HISTORY)));
+  private async currentSession(): Promise<string | null> {
+    if (this.latest) return this.latest.sessionId;
+    return this.repo?.isReady ? this.repo.latestSessionId() : null;
   }
 
-  getEvents(limit = 200) {
-    return this.events.slice(-Math.max(1, Math.min(limit, MAX_EVENTS)));
+  async getHistory(
+    limit = 600,
+    sessionId?: string,
+  ): Promise<TwinHistoryPoint[]> {
+    const n = Math.max(1, Math.min(limit, 20000));
+    if (this.repo?.isReady && (sessionId || !this.history.length)) {
+      const id = sessionId ?? (await this.currentSession());
+      return id ? this.repo.history(id, n) : [];
+    }
+    return this.history.slice(-Math.min(n, MAX_HISTORY));
+  }
+
+  async getEvents(limit = 200, sessionId?: string): Promise<TwinEvent[]> {
+    const n = Math.max(1, Math.min(limit, 5000));
+    if (this.repo?.isReady && (sessionId || !this.events.length)) {
+      const id = sessionId ?? (await this.currentSession());
+      return id ? this.repo.events(id, n) : [];
+    }
+    return this.events.slice(-Math.min(n, MAX_EVENTS));
+  }
+
+  async sessions(limit = 20): Promise<unknown[]> {
+    if (this.repo?.isReady) return this.repo.sessions(limit);
+    return this.latest
+      ? [
+          {
+            id: this.latest.sessionId,
+            scenarioName: this.latest.scenario?.name,
+            lastState: this.latest.production?.state,
+            measurements: this.history.length,
+          },
+        ]
+      : [];
+  }
+
+  async batches(limit = 100, sessionId?: string): Promise<unknown[]> {
+    if (this.repo?.isReady) return this.repo.batches(limit, sessionId);
+    const latest = this.latest;
+    return (latest?.batches ?? [])
+      .filter((b) => b.release !== 'À VENIR')
+      .map((b) => ({ ...b, sessionId: latest!.sessionId }));
+  }
+
+  async sensorHistory(
+    sensorId: string,
+    limit = 720,
+    sessionId?: string,
+  ): Promise<unknown[]> {
+    const id = sessionId ?? (await this.currentSession());
+    if (!id || !this.repo?.isReady) return [];
+    return this.repo.sensorHistory(
+      id,
+      sensorId,
+      Math.max(1, Math.min(limit, 20000)),
+    );
+  }
+
+  async storageStats() {
+    return {
+      ...this.storage(),
+      counts: this.repo?.isReady ? await this.repo.counts() : null,
+    };
   }
 
   getSensor(id: string) {
     return this.latest?.sensors.find((x) => x.id === id) ?? null;
   }
 
-  clear() {
+  async clear(database = false) {
     this.latest = null;
     this.receivedAt = null;
     this.resetSession('');
+    if (database) await this.repo?.clear();
   }
 }

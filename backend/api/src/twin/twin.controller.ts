@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   HttpCode,
   MessageEvent,
@@ -23,7 +24,7 @@ import type { TwinPayload } from './twin.types';
 /**
  * API du jumeau numérique :
  *  - POST /api/v1/twin/telemetry  ← envoi par le jumeau 3D (état complet + nouveaux événements)
- *  - GET  /api/v1/twin/state | history | events | sensors/:id
+ *  - GET  /api/v1/twin/state | storage | history | events | sessions | batches | sensors/:id[/history] | export.csv
  *  - GET  /api/v1/twin/stream     → flux temps réel (Server-Sent Events) pour le tableau de bord
  */
 @Controller('api/v1/twin')
@@ -51,18 +52,40 @@ export class TwinController {
     return this.twin.getState();
   }
 
+  @Get('storage')
+  storage() {
+    return this.twin.storageStats();
+  }
+
   @Get('history')
   history(
     @Query('limit', new DefaultValuePipe(600), ParseIntPipe) limit: number,
+    @Query('session') session?: string,
   ) {
-    return this.twin.getHistory(limit);
+    return this.twin.getHistory(limit, session);
   }
 
   @Get('events')
   events(
     @Query('limit', new DefaultValuePipe(200), ParseIntPipe) limit: number,
+    @Query('session') session?: string,
   ) {
-    return this.twin.getEvents(limit);
+    return this.twin.getEvents(limit, session);
+  }
+
+  @Get('sessions')
+  sessions(
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+  ) {
+    return this.twin.sessions(limit);
+  }
+
+  @Get('batches')
+  batches(
+    @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number,
+    @Query('session') session?: string,
+  ) {
+    return this.twin.batches(limit, session);
   }
 
   @Get('sensors/:id')
@@ -75,11 +98,65 @@ export class TwinController {
     return s;
   }
 
+  @Get('sensors/:id/history')
+  sensorHistory(
+    @Param('id') id: string,
+    @Query('limit', new DefaultValuePipe(720), ParseIntPipe) limit: number,
+    @Query('session') session?: string,
+  ) {
+    return this.twin.sensorHistory(id, limit, session);
+  }
+
+  /** Export CSV des mesures d'une session (par défaut la session courante). */
+  @Get('export.csv')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="milkscan-jumeau-mesures.csv"',
+  )
+  async exportCsv(@Query('session') session?: string) {
+    const rows = await this.twin.getHistory(20000, session);
+    const cols = [
+      'sentAt',
+      'simTime',
+      'state',
+      'feedFlow',
+      'holdTemp',
+      'requiredTemp',
+      'regenOut',
+      'bufferTemp',
+      'hwTemp',
+      'cipTemp',
+    ] as const;
+    const esc = (v: unknown) => {
+      const t =
+        v instanceof Date
+          ? v.toISOString()
+          : typeof v === 'number' ||
+              typeof v === 'string' ||
+              typeof v === 'boolean'
+            ? String(v)
+            : '';
+      return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    return [
+      cols.join(';'),
+      ...rows.map((r) =>
+        cols
+          .map((c) => esc((r as unknown as Record<string, unknown>)[c]))
+          .join(';'),
+      ),
+    ].join('\n');
+  }
+
   @Delete()
   @HttpCode(204)
-  clear(@Headers('x-api-key') key?: string) {
+  async clear(
+    @Headers('x-api-key') key?: string,
+    @Query('database') database?: string,
+  ) {
     this.checkKey(key);
-    this.twin.clear();
+    await this.twin.clear(database === 'true');
   }
 
   @Sse('stream')

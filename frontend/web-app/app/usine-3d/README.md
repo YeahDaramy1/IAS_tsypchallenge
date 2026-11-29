@@ -213,12 +213,14 @@ la page **`/dashboard`** les affiche en temps réel.
 ```
 /usine-3d (jumeau)  ──POST /api/v1/twin/telemetry (1 s, + événements < 0,5 s)──▶  backend/api :3001
                                                                                     │ mémoire : dernier état,
-/dashboard  ◀──────────── GET /api/v1/twin/stream (Server-Sent Events) ─────────────┘ historique 30 min, 1000 événements
+/dashboard  ◀──────────── GET /api/v1/twin/stream (Server-Sent Events) ─────────────┤ cache mémoire (temps réel)
+                                                                                    └─▶ PostgreSQL (schéma twin)
 ```
 
 Démarrage (3 terminaux ou 2 + navigateur) :
 
 ```bash
+docker compose up -d postgres                             # PostgreSQL 18 (port 5433)
 cd backend/api && npm install && npm run start:dev      # API sur http://localhost:3001
 cd frontend/web-app && npm run dev                        # http://localhost:3000/usine-3d et /dashboard
 ```
@@ -237,5 +239,8 @@ cd frontend/web-app && npm run dev                        # http://localhost:300
   lien « Tableau de bord ↗ ».
 - Endpoints : `POST /api/v1/twin/telemetry`, `GET /api/v1/twin/state`, `/history?limit=`, `/events?limit=`,
   `/sensors/:id`, `/stream` (SSE), `DELETE /api/v1/twin`. Clé optionnelle `TWIN_API_KEY` (en-tête `X-API-Key`).
-- Limite : stockage **en mémoire** (perdu au redémarrage de l'API) ; une persistance PostgreSQL (service déjà
-  présent dans `docker-compose.yml`) est l'étape suivante.
+- **Persistance PostgreSQL** (schéma `twin` créé automatiquement : sessions, mesures, états complets JSONB,
+  événements, traçabilité des lots) ; l'historique survit au redémarrage de l'API. Sans base disponible, l'API
+  bascule en mémoire (badge « Stockage » du tableau de bord). Détails : `backend/api/README.md`.
+- Le tableau de bord affiche aussi l'**historique enregistré** : sessions de production (export CSV) et
+  traçabilité de tous les lots, toutes sessions confondues.
