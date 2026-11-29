@@ -3,6 +3,7 @@
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { STAGES } from "../_lib/scenarios";
+import { startPublisher } from "../_lib/telemetry";
 import { useSim } from "../_lib/store";
 import { LabelLayer } from "./scene/core";
 import Scene from "./scene/Scene";
@@ -23,6 +24,12 @@ function SimulationDriver() {
     const h = window.setInterval(advance, 100);
     return () => window.clearInterval(h);
   }, [advance]);
+  return null;
+}
+
+/** Envoi des données du jumeau vers le système (API backend). */
+function TelemetryPublisher() {
+  useEffect(() => startPublisher(() => useSim.getState().sim), []);
   return null;
 }
 
@@ -154,6 +161,7 @@ export default function DigitalTwinApp() {
   return (
     <div className="fixed inset-0 flex flex-col bg-slate-950 font-sans text-slate-100">
       <SimulationDriver />
+      <TelemetryPublisher />
       <Keyboard />
       <TopBar />
       <div className="flex min-h-0 flex-1">

@@ -96,3 +96,21 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Module `twin` — données du jumeau numérique 3D
+
+Reçoit les données **simulées** envoyées par le jumeau (`frontend/web-app`, route `/usine-3d`) et les diffuse au
+tableau de bord (`/dashboard`).
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| POST | `/api/v1/twin/telemetry` | `{ snapshot, events[] }` envoyé par le jumeau (≈ 1 / s) |
+| GET | `/api/v1/twin/state` | dernier état + `connected` (données reçues < 5 s) |
+| GET | `/api/v1/twin/history?limit=600` | historique (débit, températures) — 30 min max |
+| GET | `/api/v1/twin/events?limit=200` | derniers événements (1000 max) |
+| GET | `/api/v1/twin/sensors/:id` | dernière valeur d'un capteur (ex. `TT-303`) |
+| GET | `/api/v1/twin/stream` | flux temps réel Server-Sent Events (`snapshot`, `events`, `reset`, `ping`) |
+| DELETE | `/api/v1/twin` | efface les données |
+
+Stockage en mémoire. Variables : `PORT` (3001), `CORS_ORIGIN` (défaut `http://localhost:3000`),
+`TWIN_API_KEY` (optionnelle, en-tête `X-API-Key`). Tests : `npx jest` (`src/twin/twin.service.spec.ts`).

@@ -114,7 +114,12 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     sensor("TT-101", "Température lait citerne", batches[0].raw.temp, "°C", null, 10),
     sensor("LT-301", "Niveau bac de lancement", 55, "%"),
     sensor("FT-301", "Débit alimentation", 0, "L/h", null, null),
-    sensor("PI-301", "Pression refoulement", 0.2, "bar", null, 4.5),
+    sensor("PI-301", "Pression lait cru (refoulement)", 0.2, "bar", null, 4.5),
+    sensor("PI-302", "Pression lait pasteurisé (régénération)", 0.2, "bar", null, 5),
+    sensor("PDT-301", "Différentiel pasteurisé − cru", 0, "bar"),
+    sensor("TT-311", "Retour eau chaude", rules.hwSetpoint, "°C"),
+    sensor("PT-315", "Pression vapeur après TCV-310", 0, "bar", null, 4),
+    sensor("AT-305", "Conductivité sortie pasteurisateur", 0, "mS/cm"),
     sensor("TT-302", "Température entrée chambreur", 6, "°C"),
     sensor("TT-303", "Température sortie chambreur", 6, "°C", rules.requiredTemp, null),
     sensor("HT-301", "Temps de chambrage calculé", 0, "s", rules.requiredHold, null),
@@ -126,7 +131,9 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     sensor("LT-401", "Niveau tank tampon TK-401", 0, "%", null, 95),
     sensor("TT-901", "Température retour NEP", 20, "°C"),
     sensor("AT-901", "Conductivité NEP (concentration)", 0.3, "mS/cm"),
-    sensor("TT-402", "Eau glacée", 2, "°C"),
+    sensor("FT-901", "Débit aller NEP", 0, "L/h"),
+    sensor("TT-402", "Eau glacée (départ)", 2, "°C", null, 4),
+    sensor("TT-403", "Eau glacée (retour)", 2, "°C"),
     sensor("LT-501", "Niveau T-501", 0, "%", null, 95),
     sensor("TT-501", "Température T-501", 4, "°C", null, rules.maxStorageTemp),
     sensor("LT-502", "Niveau T-502", 0, "%", null, 95),
@@ -501,7 +508,7 @@ function stagePasteurization(s: SimState, dt: number) {
   // Section de refroidissement à l'eau glacée (groupe CH-401 / P-401)
   const chill = s.pumps["P-401"].running;
   ph.iceWater = approach(ph.iceWater, chill ? 1.5 : 12, 3, dt);
-  ph.coolSectionOut = approach(ph.coolSectionOut, forward ? (chill ? 6.5 : ph.pastRegenOut) : ph.coolSectionOut, 1.5, dt);
+  ph.coolSectionOut = approach(ph.coolSectionOut, forward ? (chill ? 5.5 : ph.pastRegenOut) : ph.coolSectionOut, 1.5, dt);
 
   if (feedIssues.length) {
     p.status = "stalled";
@@ -790,6 +797,20 @@ function updateSensors(s: SimState) {
   setSensor(s, "TT-303", ph.holdEndTemp);
   setSensor(s, "HT-301", ph.holdingTime);
   setSensor(s, "TT-310", ph.hwTemp);
+  // Instrumentation complémentaire du pasteurisateur (valeurs simulées)
+  const fwd = s.valves["FDV-301"].open && s.valves["FDV-301"].moving <= 0;
+  const feedOn = ph.feedFlow > 0;
+  const pPast = feedOn && fwd ? ph.pressure + 0.6 + jitter(t, 30, 0.02) : 0.2;
+  setSensor(s, "PI-302", pPast);
+  setSensor(s, "PDT-301", pPast - s.sensors["PI-301"].value);
+  setSensor(s, "TT-311", s.pumps["P-310"].running ? ph.hwTemp - (feedOn ? 6 : 1) : ph.hwTemp);
+  const tcvS = s.valves["TCV-310"];
+  setSensor(s, "PT-315", tcvS.open && tcvS.opening > 0 ? 0.3 + tcvS.opening * 0.025 : 0);
+  const milkEc = b ? fromEc25(b.raw.ec25, ph.coolSectionOut, s.rules.alpha) : 0;
+  setSensor(s, "AT-305", s.cip.active ? s.cip.cond : feedOn && fwd ? milkEc + jitter(t, 31, 0.02) : 0);
+  const iw = s.pumps["P-401"].running;
+  setSensor(s, "TT-403", ph.iceWater + (iw ? (feedOn && fwd ? 5 : 1.5) : 0));
+  setSensor(s, "FT-901", s.cip.active && s.pumps["P-901"].running ? 12000 + jitter(t, 32, 150) : 0);
   setSensor(s, "TT-306", ph.regenOut);
   setSensor(s, "TT-304", ph.pastRegenOut);
   setSensor(s, "TT-305", ph.coolSectionOut);

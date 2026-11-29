@@ -112,7 +112,7 @@ lait cru 4 °C → bac de lancement → pompe → débitmètre + vanne de régul
 → E-301 CHAUFFAGE (eau chaude produite par vapeur) ≥ 72 °C → CHAMBREUR (pente montante, 26 L)
 → FDV-301 ──AVANT──→ E-301 RÉGÉNÉRATION côté chaud (cède sa chaleur, ≈ 15 °C)
           └─DÉRIVATION→ retour au bac de lancement
-→ E-301 REFROIDISSEMENT eau glacée (≈ 6,5 °C) → tank tampon TK-401 (double enveloppe → ≤ 4 °C) → stockage
+→ E-301 REFROIDISSEMENT eau glacée (≈ 5,5 °C) → tank tampon TK-401 (double enveloppe → ≤ 4 °C) → stockage
 ```
 
 - En dérivation, le lait chaud ne revient plus en régénération : le préchauffage chute et la vanne vapeur
@@ -168,7 +168,7 @@ lait cru 4 °C → bac de lancement → pompe → débitmètre + vanne de régul
 ## Scénarios de test (tous vérifiés dans le navigateur et par `npm run test:usine3d`)
 
 1. **Lot normal complet** — LOT-001 accepté, démarrage en dérivation puis passage AVANT (73 °C / 15,6 s),
-   régénération ≈ 63 °C, sortie eau glacée ≈ 6,5 °C, tank tampon refroidi à ≈ 3,6 °C, stocké en T-501, CONFORME en station 2 → **LIBÉRÉ**.
+   régénération ≈ 63 °C, sortie eau glacée ≈ 5,5 °C, tank tampon refroidi à ≈ 3,6 °C, stocké en T-501, CONFORME en station 2 → **LIBÉRÉ**.
 2. **Lait refusé par MilkScan AI** — bouton « lait refusé » : le camion repart sans être dépoté, lot **REJETÉ**,
    aucun lait n'entre dans l'usine.
 3. **Échec de pasteurisation** — défaut d'alimentation vapeur (l'eau chaude chute) à 35 % du lot : T chambreur 68,8 °C < 72 °C →
@@ -204,3 +204,38 @@ réinitialisation complète.
   l'état n'est pas persisté après rechargement de la page.
 - Interface conçue pour écran de bureau (pas de mise en page mobile).
 - En développement uniquement, `window.__milkscan` expose le store pour les tests automatisés.
+
+## Envoi des données vers le système et tableau de bord
+
+Le jumeau publie en continu ses données (simulées) vers l'API NestJS (`backend/api`, module `twin`) ;
+la page **`/dashboard`** les affiche en temps réel.
+
+```
+/usine-3d (jumeau)  ──POST /api/v1/twin/telemetry (1 s, + événements < 0,5 s)──▶  backend/api :3001
+                                                                                    │ mémoire : dernier état,
+/dashboard  ◀──────────── GET /api/v1/twin/stream (Server-Sent Events) ─────────────┘ historique 30 min, 1000 événements
+```
+
+Démarrage (3 terminaux ou 2 + navigateur) :
+
+```bash
+cd backend/api && npm install && npm run start:dev      # API sur http://localhost:3001
+cd frontend/web-app && npm run dev                        # http://localhost:3000/usine-3d et /dashboard
+```
+
+- Chaque envoi contient : état de production (EN MARCHE, ATTENTE MILKSCAN AI, DÉRIVATION, NETTOYAGE,
+  ARRÊT D'URGENCE…), étape, lot, message, état de la ligne et du NEP, grandeurs procédé (débit, T chambreur,
+  temps de chambrage, conformité, position FDV), **tous les capteurs** (36, avec zone, unité, seuils et alarme),
+  **toutes les vannes** (état OUVERTE / FERMÉE / AVANT / DÉRIVATION / RÉGULATION x %, mode AUTO/MANUEL),
+  **toutes les pompes** (marche, vitesse, puissance et courant simulés), les cuves (volume, niveau, T, lot)
+  et les lots ; plus les nouveaux événements (ex. « Décision MilkScan AI : lait ACCEPTÉ — lancement de la
+  production », dérivations, alarmes, NEP).
+- Instrumentation ajoutée au pasteurisateur : PI-302 (pression côté pasteurisé), PDT-301 (différentiel
+  pasteurisé − cru), TT-311 (retour eau chaude), PT-315 (pression vapeur), AT-305 (conductivité en sortie),
+  TT-403 (retour eau glacée), FT-901 (débit NEP).
+- Indicateur « Système : connecté / hors ligne » dans la barre du jumeau (clic = activer / couper l'envoi),
+  lien « Tableau de bord ↗ ».
+- Endpoints : `POST /api/v1/twin/telemetry`, `GET /api/v1/twin/state`, `/history?limit=`, `/events?limit=`,
+  `/sensors/:id`, `/stream` (SSE), `DELETE /api/v1/twin`. Clé optionnelle `TWIN_API_KEY` (en-tête `X-API-Key`).
+- Limite : stockage **en mémoire** (perdu au redémarrage de l'API) ; une persistance PostgreSQL (service déjà
+  présent dans `docker-compose.yml`) est l'étape suivante.

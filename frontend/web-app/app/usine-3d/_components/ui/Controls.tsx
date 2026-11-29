@@ -2,6 +2,7 @@
 
 import { Crosshair, Eye, Factory, Layers, OctagonX, Pause, Play, Power, RotateCcw, Settings2, SkipForward, Tags } from "lucide-react";
 import Link from "next/link";
+import { useLink } from "../../_lib/telemetry";
 import { CAMERA_PRESETS } from "../../_lib/catalog";
 import { STORAGE_TANKS } from "../../_lib/engine";
 import { SCENARIOS, STAGES, clock } from "../../_lib/scenarios";
@@ -41,7 +42,7 @@ export function TopBar() {
         <Factory className="h-5 w-5" />
         <span className="text-sm font-black tracking-wide">MilkScan AI</span>
       </Link>
-      <span className="hidden text-xs text-slate-400 lg:inline">Jumeau numérique 3D — usine de traitement du lait (démonstration)</span>
+      <span className="hidden text-xs text-slate-400 2xl:inline">Jumeau numérique 3D — usine de traitement du lait (démonstration)</span>
       <div className="mx-2 h-6 w-px bg-slate-800" />
       <label className="flex items-center gap-2 text-xs text-slate-400">
         Scénario
@@ -70,6 +71,7 @@ export function TopBar() {
         <Btn tone={ui.xray ? "primary" : "default"} onClick={() => setUI({ xray: !ui.xray })} title="Cuves transparentes (niveaux visibles)">
           <Eye className="h-3.5 w-3.5" /> Vue transparente
         </Btn>
+        <LinkBadge />
         <Btn onClick={() => setUI({ rulesOpen: true })} title="Règle de démonstration et profil de pasteurisation">
           <Settings2 className="h-3.5 w-3.5" /> Règles & profil
         </Btn>
@@ -254,5 +256,27 @@ function PendingActions() {
     <Section title="Actions requises / paramètres du lot">
       <div className="space-y-2.5">{items}</div>
     </Section>
+  );
+}
+
+/** Indicateur + interrupteur d'envoi des données vers le système (tableau de bord). */
+function LinkBadge() {
+  const link = useLink();
+  const dot = link.status === "connecté" ? "bg-emerald-400" : link.status === "hors ligne" ? "bg-red-500" : link.status === "désactivé" ? "bg-slate-500" : "bg-amber-400";
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => link.setEnabled(!link.enabled)}
+        title={link.error ? `Erreur : ${link.error} — vérifiez que l'API (backend/api) tourne sur le port 3001` : "Activer / désactiver l'envoi des données vers le système"}
+        className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-800"
+      >
+        <span className={`h-2 w-2 rounded-full ${dot}`} />
+        Système : {link.status}
+      </button>
+      <Link href="/dashboard" target="_blank" className="rounded border border-sky-600 bg-sky-900/50 px-2 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-800/60">
+        Tableau de bord ↗
+      </Link>
+    </div>
   );
 }
