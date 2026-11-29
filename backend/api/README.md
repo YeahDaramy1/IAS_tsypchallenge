@@ -143,5 +143,5 @@ désactive la persistance.
 | GET | `/api/v1/twin/stream` | flux temps réel Server-Sent Events (`snapshot`, `events`, `reset`, `ping`) |
 | DELETE | `/api/v1/twin?database=true` | efface le cache (et la base si `database=true`) |
 
-Variables : `PORT` (3001), `CORS_ORIGIN` (défaut `http://localhost:3000`), `DATABASE_URL`, `TWIN_API_KEY`
+Variables : `PORT` (3001), `CORS_ORIGIN` (défaut : toute origine locale `localhost` / `127.0.0.1`, quel que soit le port), `DATABASE_URL`, `TWIN_API_KEY`
 (optionnelle, en-tête `X-API-Key`). Tests : `npx jest` ; test d'intégration PostgreSQL : `TWIN_TEST_DATABASE_URL=postgresql://ias:ias_dev_password@localhost:5433/ias npx jest`.
