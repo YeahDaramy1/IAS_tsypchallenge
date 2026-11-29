@@ -564,36 +564,180 @@ export function DiversionValve() {
   );
 }
 
-// ───────────── Utilités ─────────────
-export function HotWaterHeater() {
+// ───────────── Skid du pasteurisateur ─────────────
+export function PasteurizerSkid() {
+  const x0 = -20.6;
+  const x1 = 1.9;
+  const z0 = -3.2;
+  const z1 = 4.2;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
   return (
-    <group position={[-16.4, 0, -7]} raycast={() => null}>
-      <mesh position={[0, 0.9, 0]} material={M.paintRed} castShadow>
-        <boxGeometry args={[1.4, 1.8, 1.2]} />
+    <group raycast={() => null}>
+      {/* bac de rétention */}
+      <mesh position={[cx, 0.03, cz]} receiveShadow>
+        <boxGeometry args={[x1 - x0, 0.02, z1 - z0]} />
+        <meshStandardMaterial color="#9aa2ab" metalness={0.6} roughness={0.45} />
       </mesh>
-      <mesh position={[0, 2.4, 0]} material={M.steelDark}>
-        <cylinderGeometry args={[0.14, 0.14, 1.2, 12]} />
-      </mesh>
-      <mesh position={[0.71, 1.2, 0]} material={M.black}>
-        <boxGeometry args={[0.02, 0.4, 0.5]} />
-      </mesh>
-      <mesh position={[1.2, 1.5, 0]} rotation={[0, 0, Math.PI / 2]} material={M.insulation}>
-        <cylinderGeometry args={[0.07, 0.07, 1.0, 10]} />
+      {/* longerons et traverses inox */}
+      {[z0, z1].map((z) => (
+        <mesh key={z} position={[cx, 0.1, z]} material={M.steel} castShadow>
+          <boxGeometry args={[x1 - x0, 0.16, 0.12]} />
+        </mesh>
+      ))}
+      {Array.from({ length: 9 }).map((_, i) => (
+        <mesh key={i} position={[x0 + ((x1 - x0) * i) / 8, 0.1, cz]} material={M.steel}>
+          <boxGeometry args={[0.12, 0.16, z1 - z0]} />
+        </mesh>
+      ))}
+      {/* pieds réglables */}
+      {[x0, cx, x1].flatMap((x) =>
+        [z0, z1].map((z) => (
+          <mesh key={`${x}${z}`} position={[x, 0.02, z]} material={M.steelDark}>
+            <cylinderGeometry args={[0.1, 0.12, 0.04, 12]} />
+          </mesh>
+        )),
+      )}
+      {/* garde-corps avant */}
+      {[-18, -12, -6, 0].map((x) => (
+        <mesh key={x} position={[x, 0.55, z1 + 0.05]} material={M.steelDark}>
+          <boxGeometry args={[0.04, 0.9, 0.04]} />
+        </mesh>
+      ))}
+      <mesh position={[-9, 1.0, z1 + 0.05]} material={M.steel}>
+        <boxGeometry args={[18, 0.04, 0.04]} />
       </mesh>
     </group>
   );
 }
 
-export function CoolingWaterTank() {
+/** Purgeur de vapeur + évacuation condensats */
+export function SteamTrap() {
   return (
-    <Selectable id="CT-320" position={POS.ct320}>
-      <mesh position={[0, 1, 0]} material={M.paintGreen} castShadow>
-        <boxGeometry args={[1.8, 2, 1.6]} />
+    <group position={[-13.2, 0, -6.0]} raycast={() => null}>
+      <mesh position={[0, 0.17, 0]} material={M.steelDark}>
+        <boxGeometry args={[0.18, 0.14, 0.14]} />
       </mesh>
-      <mesh position={[0, 2.05, 0]} material={M.steelDark}>
-        <cylinderGeometry args={[0.6, 0.6, 0.1, 20]} />
+      <mesh position={[0, 0.03, 0]} material={M.black}>
+        <cylinderGeometry args={[0.16, 0.16, 0.04, 14]} />
       </mesh>
-      <Tag position={[0, 2.6, 0]}>CT-320 Eau de refroidissement</Tag>
+    </group>
+  );
+}
+
+/** Armoire de commande + IHM + enregistreur de température */
+export function ControlPanel() {
+  const hmi = useLiveScreen(512, 320, (ctx, s, w, h) => {
+    const ph = s.phys;
+    const fdv = s.valves["FDV-301"];
+    ctx.fillStyle = "#08131f";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 24px system-ui";
+    ctx.fillText("Pasteurisateur HTST — IHM", 16, 32);
+    ctx.font = "600 19px ui-monospace, monospace";
+    const rows: [string, string, boolean][] = [
+      ["Débit FT-301", `${Math.round(ph.feedFlow)} L/h`, true],
+      ["Préchauffé TT-306", `${ph.regenOut.toFixed(1)} °C`, true],
+      ["Chambreur TT-303", `${ph.holdEndTemp.toFixed(1)} °C`, ph.holdEndTemp >= s.rules.requiredTemp],
+      ["Chambrage", `${ph.holdingTime.toFixed(1)} s`, ph.holdingTime >= s.rules.requiredHold],
+      ["Eau chaude TT-310", `${ph.hwTemp.toFixed(1)} °C`, true],
+      ["Sortie TT-305", `${ph.coolSectionOut.toFixed(1)} °C`, true],
+    ];
+    rows.forEach(([k, v, ok], i) => {
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(k, 16, 70 + i * 32);
+      ctx.fillStyle = ok ? "#e2e8f0" : "#f87171";
+      ctx.fillText(v, 300, 70 + i * 32);
+    });
+    const fwd = fdv.open && fdv.moving <= 0;
+    ctx.fillStyle = fdv.moving > 0 ? "#f59e0b" : fwd ? "#22c55e" : "#ef4444";
+    ctx.fillRect(16, h - 46, w - 32, 34);
+    ctx.fillStyle = "#04101c";
+    ctx.font = "800 20px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(`FDV-301 : ${fdv.moving > 0 ? "TRANSITION" : fwd ? "AVANT" : "DÉRIVATION"}`, w / 2, h - 22);
+    ctx.textAlign = "left";
+  });
+  const rec = useLiveScreen(512, 320, (ctx, s, w, h) => {
+    ctx.fillStyle = "#f8f5ea";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#d9cfb0";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, (h * i) / 10);
+      ctx.lineTo(w, (h * i) / 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo((w * i) / 10, 0);
+      ctx.lineTo((w * i) / 10, h);
+      ctx.stroke();
+    }
+    const tmin = 0;
+    const tmax = 90;
+    const y = (t: number) => h - ((t - tmin) / (tmax - tmin)) * (h - 40) - 20;
+    ctx.strokeStyle = "#dc2626";
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, y(s.rules.requiredTemp));
+    ctx.lineTo(w, y(s.rules.requiredTemp));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const pts = s.telemetry.slice(-240);
+    ctx.strokeStyle = "#1d4ed8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = (i / 239) * w;
+      if (i === 0) ctx.moveTo(x, y(p.holdTemp));
+      else ctx.lineTo(x, y(p.holdTemp));
+    });
+    ctx.stroke();
+    ctx.fillStyle = "#334155";
+    ctx.font = "700 20px system-ui";
+    ctx.fillText("Enregistreur T° pasteurisation (simulé)", 12, 26);
+    ctx.font = "500 16px system-ui";
+    ctx.fillStyle = "#dc2626";
+    ctx.fillText(`consigne mini ${s.rules.requiredTemp} °C`, 12, 48);
+  });
+  return (
+    <Selectable id="CP-301" position={POS.cp301}>
+      <mesh position={[0, 0.1, 0]} material={M.steelDark}>
+        <boxGeometry args={[1.3, 0.2, 0.55]} />
+      </mesh>
+      <mesh position={[0, 1.15, 0]} material={M.brushed} castShadow>
+        <boxGeometry args={[1.3, 1.9, 0.5]} />
+      </mesh>
+      <mesh position={[0, 2.13, 0.03]} material={M.steel}>
+        <boxGeometry args={[1.36, 0.06, 0.58]} />
+      </mesh>
+      {/* IHM */}
+      <mesh position={[-0.28, 1.55, 0.252]}>
+        <planeGeometry args={[0.6, 0.375]} />
+        <meshBasicMaterial map={hmi} toneMapped={false} />
+      </mesh>
+      {/* enregistreur */}
+      <mesh position={[0.33, 1.55, 0.252]}>
+        <planeGeometry args={[0.52, 0.325]} />
+        <meshBasicMaterial map={rec} toneMapped={false} />
+      </mesh>
+      {/* boutons : marche, arrêt, arrêt d'urgence */}
+      {[
+        [-0.4, LIGHT.green],
+        [-0.2, LIGHT.red],
+      ].map(([x, m], i) => (
+        <mesh key={i} position={[x as number, 1.05, 0.26]} rotation={[Math.PI / 2, 0, 0]} material={m as THREE.Material}>
+          <cylinderGeometry args={[0.035, 0.035, 0.03, 14]} />
+        </mesh>
+      ))}
+      <mesh position={[0.3, 1.02, 0.27]} rotation={[Math.PI / 2, 0, 0]} material={M.paintRed}>
+        <cylinderGeometry args={[0.07, 0.07, 0.05, 18]} />
+      </mesh>
+      <mesh position={[0.3, 1.02, 0.255]} rotation={[Math.PI / 2, 0, 0]} material={M.paintYellow}>
+        <cylinderGeometry args={[0.1, 0.1, 0.01, 18]} />
+      </mesh>
+      <Tag position={[0, 2.45, 0]}>CP-301 Armoire pasteurisateur</Tag>
     </Selectable>
   );
 }
@@ -631,7 +775,7 @@ export function Chiller() {
         <boxGeometry args={[0.1, 0.1, 0.02]} />
       </mesh>
       <Tag position={[0, 2.3, 0]} tone={on ? "info" : "default"}>
-        CH-401 Eau glacée {on ? "● marche" : "○ arrêt"}
+        CH-401 Groupe eau glacée {on ? "● marche" : "○ arrêt"}
       </Tag>
     </Selectable>
   );

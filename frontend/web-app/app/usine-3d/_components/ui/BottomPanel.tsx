@@ -106,7 +106,8 @@ function Telemetry() {
               <ReferenceLine y={req} stroke="#ef4444" strokeDasharray="4 3" label={{ value: `T requise ${req} °C`, fill: "#f87171", fontSize: 10, position: "insideTopLeft" }} />
               <Line type="monotone" dataKey="holdTemp" name="Sortie chambreur" stroke="#ff8a2a" dot={false} isAnimationActive={false} />
               <Line type="monotone" dataKey="hwTemp" name="Eau chaude" stroke="#ff4d1a" dot={false} strokeDasharray="3 2" isAnimationActive={false} />
-              <Line type="monotone" dataKey="coolerOut" name="Sortie refroidisseur" stroke="#7dd3fc" dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="regenOut" name="Sortie régénération" stroke="#ffd59a" dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="coolerOut" name="Tank tampon" stroke="#7dd3fc" dot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -285,7 +286,7 @@ function TraceRecord({ sim, b }: { sim: SimState; b: Batch }) {
         <KV k="Dérivations" v={p.diversions} />
         <KV k="Début / fin" v={`${p.startTime !== null ? clock(p.startTime) : "—"} / ${p.endTime !== null ? clock(p.endTime) : "—"}`} />
         <KV k="Statut" v={p.status} tone={p.status === "conforme" ? "ok" : undefined} />
-        <KV k="Sortie refroidisseur" v={fmt(b.cooling.outletTemp, 1, "°C")} />
+        <KV k="T tank tampon (fin refroid.)" v={fmt(b.cooling.outletTemp, 1, "°C")} />
       </div>
       <div className="rounded border border-slate-800 p-2">
         <div className="mb-1 font-semibold text-slate-400">5–6 · Stockage & vérification</div>

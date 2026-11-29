@@ -12,7 +12,7 @@ export type StageId =
 
 export type StageStatus = "pending" | "active" | "done" | "blocked" | "warning";
 
-export type Fluid = "raw" | "hot" | "cooled" | "water" | "hotwater" | "rejected";
+export type Fluid = "raw" | "preheated" | "hot" | "pasteurized" | "cooled" | "water" | "hotwater" | "steam" | "rejected";
 
 export type Level = "habituel" | "à surveiller" | "anormal";
 
@@ -117,7 +117,7 @@ export interface Sensor {
 export interface Tank {
   id: string;
   name: string;
-  kind: "reception" | "quarantine" | "balance" | "storage" | "hotwater";
+  kind: "reception" | "quarantine" | "balance" | "storage" | "hotwater" | "buffer";
   capacity: number;
   volume: number;
   temp: number;
@@ -141,6 +141,7 @@ export interface TelemetryPoint {
   reqTemp: number;
   hwTemp: number;
   coolerOut: number;
+  regenOut: number;
   feedFlow: number;
   receptionFlow: number;
 }
@@ -172,9 +173,13 @@ export interface Physics {
   holdEndTemp: number;
   holdingTime: number; // s
   hwTemp: number;
+  /** Lait cru préchauffé en sortie de section de régénération (TT-306) */
+  regenOut: number;
+  /** Lait pasteurisé après cession de chaleur en régénération (TT-304) */
+  pastRegenOut: number;
+  /** Sortie de la section de refroidissement eau glacée de E-301 (TT-305) */
   coolSectionOut: number;
-  coolingWaterIn: number;
-  coolingWaterOut: number;
+  /** Température du tank tampon de lait pasteurisé TK-401 (TT-401) */
   coolerOut: number;
   iceWater: number;
   pressure: number;

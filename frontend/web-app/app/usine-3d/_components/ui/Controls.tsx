@@ -77,7 +77,7 @@ export function TopBar() {
   );
 }
 
-const STAGE_MACHINE = ["P-101 · TK-101", "ST-201 (MilkScan 1)", "E-301 · HT-301 · FDV-301", "E-401 · CH-401", "", "ST-601 (MilkScan 2)", "REL-701"];
+const STAGE_MACHINE = ["P-101 · TK-101", "ST-201 (MilkScan 1)", "E-301 · HT-301 · FDV-301", "TK-401 · CH-401", "", "ST-601 (MilkScan 2)", "REL-701"];
 
 export function Sidebar() {
   const sim = useSim((s) => s.sim);
@@ -225,8 +225,8 @@ function PendingActions() {
   if (sim.fault === "active")
     items.push(
       <div key="f" className="space-y-1.5">
-        <p className="text-xs text-red-200">Défaut chauffage actif : la température de chambrage ne peut être tenue.</p>
-        <Btn tone="warn" onClick={a.clearFault}>Acquitter / réparer le défaut (TK-310)</Btn>
+        <p className="text-xs text-red-200">Défaut d&apos;alimentation vapeur : l&apos;eau chaude chute, la température de chambrage ne peut être tenue.</p>
+        <Btn tone="warn" onClick={a.clearFault}>Acquitter / réparer le défaut vapeur (E-310)</Btn>
       </div>,
     );
   if (st <= 4 && (b.filling === "en attente" || sim.proc.sub === "mix"))

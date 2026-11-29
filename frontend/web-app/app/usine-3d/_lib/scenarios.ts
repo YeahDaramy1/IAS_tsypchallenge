@@ -49,7 +49,7 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 3,
     name: "3 · Échec de pasteurisation → dérivation",
-    description: "Défaut du circuit d'eau chaude : la température de chambrage chute, la vanne de dérivation renvoie le lait au bac de lancement.",
+    description: "Défaut d'alimentation vapeur du groupe eau chaude : la température de chambrage chute, la vanne de dérivation renvoie le lait au bac de lancement.",
     batches: [
       { id: "LOT-001", farm: "Ferme Ennour (Mateur)", supplier: "Coopérative Laitière du Nord", volume: 3000, raw: NORMAL_RAW, post: NORMAL_POST, heatingFault: true, targetTank: "T-501" },
     ],
@@ -77,8 +77,8 @@ export const SCENARIOS: Scenario[] = [
 export const STAGES = [
   { id: "reception", short: "Réception", name: "Réception du lait cru", preset: "reception" },
   { id: "screening1", short: "MilkScan 1", name: "Station MilkScan AI 1 — dépistage lait cru", preset: "station1" },
-  { id: "pasteurization", short: "Pasteurisation", name: "Pasteurisation (échangeur + chambreur)", preset: "echangeur" },
-  { id: "cooling", short: "Refroidissement", name: "Refroidissement post-pasteurisation", preset: "refroidissement" },
+  { id: "pasteurization", short: "Pasteurisation", name: "Pasteurisation HTST (régénération, chauffage, chambreur)", preset: "pasteurisateur" },
+  { id: "cooling", short: "Refroidissement", name: "Refroidissement post-pasteurisation (eau glacée, tank tampon)", preset: "refroidissement" },
   { id: "storage", short: "Stockage", name: "Stockage en cuves", preset: "stockage" },
   { id: "screening2", short: "MilkScan 2", name: "Station MilkScan AI 2 — vérification post-procédé", preset: "station2" },
   { id: "release", short: "Libération", name: "Libération finale du lot", preset: "liberation" },

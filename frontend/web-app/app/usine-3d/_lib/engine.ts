@@ -86,10 +86,11 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     valve("V-203", "Vanne de routage → pasteurisation"),
     valve("V-204", "Vanne de routage → quarantaine"),
     valve("V-301", "Vanne d'entrée alimentation"),
-    valve("TCV-310", "Vanne de régulation eau chaude", "control"),
+    valve("FCV-301", "Vanne de régulation de débit", "control"),
+    valve("TCV-310", "Vanne de régulation vapeur", "control"),
     valve("FDV-301", "Vanne de dérivation 3 voies", "diversion"),
-    valve("V-305", "Vanne de sortie section refroidissement"),
-    valve("V-401", "Vanne de transfert vers stockage"),
+    valve("V-305", "Vanne de sortie pasteurisateur"),
+    valve("V-401", "Vanne de sortie tank tampon"),
     valve("V-511", "Vanne d'entrée T-501"),
     valve("V-512", "Vanne de sortie T-501"),
     valve("V-521", "Vanne d'entrée T-502"),
@@ -105,8 +106,8 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     pump("P-102", "Pompe de transfert"),
     pump("P-301", "Pompe d'alimentation pasteurisateur"),
     pump("P-310", "Pompe de circulation eau chaude"),
-    pump("P-320", "Pompe eau de refroidissement"),
     pump("P-401", "Pompe eau glacée"),
+    pump("P-402", "Pompe de transfert vers stockage"),
   ].forEach((p) => (pumps[p.id] = p));
 
   const sensors: Record<string, Sensor> = {};
@@ -127,9 +128,11 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     sensor("TT-303", "Température sortie chambreur", 6, "°C", rules.requiredTemp, null),
     sensor("HT-301", "Temps de chambrage calculé", 0, "s", rules.requiredHold, null),
     sensor("TT-310", "Température eau chaude", rules.hwSetpoint, "°C", null, 95),
-    sensor("TT-304", "Sortie section refroidissement", 20, "°C"),
-    sensor("TT-305", "Eau de refroidissement (retour)", 15, "°C"),
-    sensor("TT-401", "Sortie refroidisseur (produit)", 20, "°C", null, rules.maxStorageTemp),
+    sensor("TT-306", "Lait préchauffé (sortie régénération)", 4, "°C"),
+    sensor("TT-304", "Lait pasteurisé après régénération", 20, "°C"),
+    sensor("TT-305", "Sortie section refroidissement E-301", 20, "°C"),
+    sensor("TT-401", "Température tank tampon TK-401", 4, "°C", null, rules.maxStorageTemp),
+    sensor("LT-401", "Niveau tank tampon TK-401", 0, "%", null, 95),
     sensor("TT-402", "Eau glacée", 2, "°C"),
     sensor("LT-501", "Niveau T-501", 0, "%", null, 95),
     sensor("TT-501", "Température T-501", 4, "°C", null, rules.maxStorageTemp),
@@ -149,7 +152,8 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     tank("TK-101", "Tank de réception", "reception", 5000, "V-102", "V-103"),
     tank("TK-205", "Cuve de quarantaine", "quarantine", 4000, "V-204", null),
     tank("TK-301", "Bac de lancement", "balance", 400, "V-203", "V-301", 220, 5),
-    tank("TK-310", "Ballon d'eau chaude", "hotwater", 1500, null, "TCV-310", 1300, rules.hwSetpoint),
+    tank("TK-310", "Bâche d'expansion eau chaude", "hotwater", 300, null, null, 240, rules.hwSetpoint),
+    tank("TK-401", "Tank tampon lait pasteurisé", "buffer", 5000, "V-305", "V-401"),
     tank("T-501", "Cuve de stockage T-501", "storage", 10000, "V-511", "V-512"),
     tank("T-502", "Cuve de stockage T-502", "storage", 10000, "V-521", "V-522"),
     tank("T-503", "Cuve de stockage T-503", "storage", 10000, "V-531", "V-532"),
@@ -181,10 +185,10 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
       holdEndTemp: 6,
       holdingTime: 0,
       hwTemp: rules.hwSetpoint,
+      regenOut: 4,
+      pastRegenOut: 20,
       coolSectionOut: 20,
-      coolingWaterIn: 15,
-      coolingWaterOut: 15,
-      coolerOut: 20,
+      coolerOut: 4,
       iceWater: 2,
       pressure: 0.2,
       compliant: false,
@@ -449,16 +453,25 @@ function stagePasteurization(s: SimState, dt: number) {
     ph.holdStartTemp = 6;
     ph.everForward = false;
     ph.compliantFor = 0;
+    ph.regenOut = b.raw.temp;
+    ph.pastRegenOut = 20;
+    ph.coolSectionOut = 20;
+    ph.coolerOut = 10;
     log(s, "info", `Pasteurisation démarrée — profil ${R.pasteurProfile} : ${R.requiredTemp} °C / ${R.requiredHold} s`, "E-301");
   }
   p.phaseTime += dt;
   ["V-103", "V-203", "V-301", "V-305"].forEach((v) => setAuto(s, v, true));
-  ["P-102", "P-301", "P-310", "P-320"].forEach((x) => pumpAuto(s, x, true));
+  ["P-102", "P-301", "P-310", "P-401"].forEach((x) => pumpAuto(s, x, true));
+  const fcv = s.valves["FCV-301"];
+  if (fcv.mode === "auto") {
+    fcv.open = true;
+    fcv.opening = clamp(55 + (s.pumps["P-301"].speed - 100) * 0.4, 10, 100);
+  }
 
   // Défaut chauffage (scénario 3)
   if (b.heatingFault && s.fault === "none" && rec.forwardVolume >= 0.35 * b.volumeInitial) {
     s.fault = "active";
-    log(s, "alarm", "Défaut circuit eau chaude : la température du fluide chauffant chute (simulé)", "TK-310");
+    log(s, "alarm", "Défaut d'alimentation vapeur : la température de l'eau chaude chute (simulé)", "E-310");
   }
   const hwTarget = s.pumps["P-310"].running ? (s.fault === "active" ? 71.5 : R.hwSetpoint) : 30;
   ph.hwTemp = approach(ph.hwTemp, hwTarget, s.fault === "active" ? 3 : 4, dt);
@@ -466,7 +479,7 @@ function stagePasteurization(s: SimState, dt: number) {
   const fdv = s.valves["FDV-301"];
   const forwardNow = fdv.open && fdv.moving <= 0;
   const upstreamOk = isOpen(s, "V-103") && isOpen(s, "V-203") && isOn(s, "P-102");
-  const feedIssues = closedNames(s, ["V-301", "V-305"], ["P-301"]);
+  const feedIssues = closedNames(s, ["V-301", "FCV-301", "V-305"], ["P-301"]);
   if (forwardNow && !upstreamOk) feedIssues.push(...closedNames(s, ["V-103", "V-203"], ["P-102"]));
   ph.feedFlow = feedIssues.length ? 0 : (NOMINAL_FEED_FLOW * s.pumps["P-301"].speed) / 100;
   ph.transferFlow = forwardNow && upstreamOk ? ph.feedFlow : 0;
@@ -476,8 +489,9 @@ function stagePasteurization(s: SimState, dt: number) {
   const tcv = s.valves["TCV-310"];
   const targetProduct = R.requiredTemp + 1.5;
   if (tcv.mode === "auto") {
+    // La charge de chauffe dépend du préchauffage en régénération : sans régénération, la vanne vapeur s'ouvre davantage.
     tcv.open = true;
-    tcv.opening = clamp(45 + (targetProduct - ph.productHeatTemp) * 8, 5, 100);
+    tcv.opening = clamp(15 + (targetProduct - ph.regenOut) * 1.0 + (targetProduct - ph.productHeatTemp) * 6, 5, 100);
   }
   const heatAvailable = s.pumps["P-310"].running && tcv.open && tcv.opening > 0;
   if (ph.feedFlow > 0) {
@@ -516,11 +530,16 @@ function stagePasteurization(s: SimState, dt: number) {
     ph.everForward = true;
   }
 
-  // Section de refroidissement de l'échangeur
-  const coolOn = s.pumps["P-320"].running;
-  ph.coolingWaterIn = 15;
-  ph.coolingWaterOut = approach(ph.coolingWaterOut, forward && coolOn ? 27 : 15, 2, dt);
-  ph.coolSectionOut = approach(ph.coolSectionOut, forward ? (coolOn ? 18 : 55) : ph.coolSectionOut, 1.5, dt);
+  // Section de régénération (efficacité ~85 %) : le lait pasteurisé chaud préchauffe le lait cru entrant.
+  // En dérivation, le lait chaud ne revient plus côté régénération : le préchauffage s'effondre.
+  const REGEN = 0.85;
+  const rawIn = b.raw.temp;
+  ph.regenOut = approach(ph.regenOut, ph.feedFlow > 0 ? (forward ? rawIn + REGEN * (ph.holdEndTemp - rawIn) : 18) : ph.regenOut, 2, dt);
+  ph.pastRegenOut = approach(ph.pastRegenOut, forward ? ph.holdEndTemp - REGEN * (ph.holdEndTemp - rawIn) : ph.pastRegenOut, 2, dt);
+  // Section de refroidissement à l'eau glacée (groupe CH-401 / P-401)
+  const chill = s.pumps["P-401"].running;
+  ph.iceWater = approach(ph.iceWater, chill ? 1.5 : 12, 3, dt);
+  ph.coolSectionOut = approach(ph.coolSectionOut, forward ? (chill ? 6.5 : ph.pastRegenOut) : ph.coolSectionOut, 1.5, dt);
 
   if (feedIssues.length) {
     p.status = "stalled";
@@ -531,6 +550,12 @@ function stagePasteurization(s: SimState, dt: number) {
     const dv = (ph.feedFlow / 3600) * COMP * dt;
     rec.forwardVolume = Math.min(b.volumeInitial, rec.forwardVolume + dv);
     s.tanks["TK-101"].volume = Math.max(0, b.volumeInitial - rec.forwardVolume);
+    const buf = s.tanks["TK-401"];
+    buf.volume = rec.forwardVolume;
+    buf.batchId = b.id;
+    buf.lastUpdate = s.time;
+    ph.coolerOut = approach(ph.coolerOut, ph.coolSectionOut, 1.5, dt);
+    buf.temp = ph.coolerOut;
     rec.minForwardTemp = rec.minForwardTemp === null ? ph.holdEndTemp : Math.min(rec.minForwardTemp, ph.holdEndTemp);
     rec.minHoldingTime = rec.minHoldingTime === null ? ph.holdingTime : Math.min(rec.minHoldingTime, ph.holdingTime);
   } else if (!ph.everForward && p.phaseTime < 15) {
@@ -552,14 +577,14 @@ function stagePasteurization(s: SimState, dt: number) {
     ph.feedFlow = 0;
     ph.transferFlow = 0;
     ["V-103", "V-203", "V-301"].forEach((v) => setAuto(s, v, false));
-    ["P-102", "P-301", "P-310", "P-320"].forEach((x) => pumpAuto(s, x, false));
+    ["P-102", "P-301", "P-310"].forEach((x) => pumpAuto(s, x, false));
     log(
       s,
       "ok",
       `Pasteurisation conforme : T min ${rec.minForwardTemp?.toFixed(1)} °C, chambrage min ${rec.minHoldingTime?.toFixed(1)} s, ${rec.diversions} dérivation(s)`,
       "HT-301",
     );
-    advance(s, "Refroidissement post-pasteurisation (E-401)");
+    advance(s, "Refroidissement final du lait pasteurisé (tank tampon TK-401)");
   }
 }
 
@@ -570,22 +595,22 @@ function stageCooling(s: SimState, dt: number) {
   if (p.sub === "") {
     p.sub = "run";
     b.cooling.status = "en cours";
-    ph.coolerOut = ph.coolSectionOut;
   }
   p.phaseTime += dt;
   pumpAuto(s, "P-401", true);
-  setAuto(s, "FDV-301", true);
-  setAuto(s, "V-305", true);
+  setAuto(s, "V-305", false);
   const chill = s.pumps["P-401"].running;
   ph.iceWater = approach(ph.iceWater, chill ? 1.5 : 12, 3, dt);
-  ph.coolerOut = approach(ph.coolerOut, chill ? 3.6 : ph.coolSectionOut, 2, dt);
+  // Double enveloppe du tank tampon alimentée en eau glacée
+  ph.coolerOut = approach(ph.coolerOut, chill ? 3.6 : 9, chill ? 2 : 12, dt);
+  s.tanks["TK-401"].temp = ph.coolerOut;
   setAuto(s, "V-401", ph.coolerOut <= s.rules.maxStorageTemp);
   b.temperature = ph.coolerOut;
   p.progress = clamp(p.phaseTime / 8, 0, 1);
   if (p.phaseTime >= 8) {
     if (ph.coolerOut > s.rules.maxStorageTemp) {
       p.status = "stalled";
-      p.message = `Sortie ${ph.coolerOut.toFixed(1)} °C > ${s.rules.maxStorageTemp} °C : transfert vers stockage bloqué${chill ? "" : " (P-401 à l'arrêt)"}`;
+      p.message = `Tank tampon à ${ph.coolerOut.toFixed(1)} °C > ${s.rules.maxStorageTemp} °C : transfert vers stockage bloqué${chill ? "" : " (P-401 à l'arrêt)"}`;
       return;
     }
     if (!s.valves["V-401"].open) {
@@ -594,11 +619,11 @@ function stageCooling(s: SimState, dt: number) {
       return;
     }
     b.cooling = { status: "conforme", outletTemp: ph.coolerOut, time: s.time };
-    log(s, "ok", `Refroidissement conforme : sortie ${ph.coolerOut.toFixed(1)} °C, V-401 ouverte`, "E-401");
+    log(s, "ok", `Refroidissement conforme : tank tampon à ${ph.coolerOut.toFixed(1)} °C, V-401 ouverte`, "TK-401");
     advance(s, "Stockage : remplissage de la cuve de destination");
   } else {
     p.status = "normal";
-    p.message = `Refroidissement : ${ph.coolerOut.toFixed(1)} °C (objectif ≤ ${s.rules.maxStorageTemp} °C)`;
+    p.message = `Refroidissement tank tampon : ${ph.coolerOut.toFixed(1)} °C (objectif ≤ ${s.rules.maxStorageTemp} °C)`;
   }
 }
 
@@ -608,7 +633,9 @@ function stageStorage(s: SimState, dt: number) {
   const ph = s.phys;
   if (p.sub === "") p.sub = "check";
   pumpAuto(s, "P-401", true);
-  ph.coolerOut = approach(ph.coolerOut, s.pumps["P-401"].running ? 3.6 : 18, 2, dt);
+  pumpAuto(s, "P-402", true);
+  ph.coolerOut = approach(ph.coolerOut, s.pumps["P-401"].running ? 3.6 : 9, s.pumps["P-401"].running ? 2 : 12, dt);
+  s.tanks["TK-401"].temp = ph.coolerOut;
   ph.storageFlow = 0;
   const target = b.targetTank;
   STORAGE_TANKS.forEach((id) => setAuto(s, s.tanks[id].inletValve!, id === target));
@@ -638,7 +665,7 @@ function stageStorage(s: SimState, dt: number) {
     log(s, "info", `Nouvelle cuve de destination : ${target}`, target);
   }
   const others = STORAGE_TANKS.filter((id) => id !== target && s.valves[s.tanks[id].inletValve!].open);
-  const issues = closedNames(s, ["V-401", t.inletValve!], []);
+  const issues = closedNames(s, ["V-401", t.inletValve!], ["P-402"]);
   if (others.length) issues.push(`vanne(s) d'entrée ${others.map((o) => s.tanks[o].inletValve).join(", ")} ouverte(s) — risque de mélange`);
   if (ph.coolerOut > s.rules.maxStorageTemp) issues.push(`produit à ${ph.coolerOut.toFixed(1)} °C`);
   if (issues.length) {
@@ -654,6 +681,7 @@ function stageStorage(s: SimState, dt: number) {
   const dv = Math.min((ph.storageFlow / 3600) * COMP * dt, b.volumeInitial - p.transferred);
   p.transferred += dv;
   t.volume += dv;
+  s.tanks["TK-401"].volume = Math.max(0, b.volumeInitial - p.transferred);
   t.batchId = b.id;
   t.temp = approach(t.temp, ph.coolerOut, 2, dt);
   t.lastUpdate = s.time;
@@ -667,6 +695,9 @@ function stageStorage(s: SimState, dt: number) {
     setAuto(s, "V-401", false);
     setAuto(s, "FDV-301", false);
     pumpAuto(s, "P-401", false);
+    pumpAuto(s, "P-402", false);
+    s.tanks["TK-401"].volume = 0;
+    s.tanks["TK-401"].batchId = null;
     log(s, "ok", `${b.id} stocké dans ${target} (${b.volumeInitial} L)`, target);
     advance(s, "Vérification post-procédé — station MilkScan AI 2");
   }
@@ -810,9 +841,11 @@ function updateSensors(s: SimState) {
   setSensor(s, "TT-303", ph.holdEndTemp);
   setSensor(s, "HT-301", ph.holdingTime);
   setSensor(s, "TT-310", ph.hwTemp);
-  setSensor(s, "TT-304", ph.coolSectionOut);
-  setSensor(s, "TT-305", ph.coolingWaterOut);
+  setSensor(s, "TT-306", ph.regenOut);
+  setSensor(s, "TT-304", ph.pastRegenOut);
+  setSensor(s, "TT-305", ph.coolSectionOut);
   setSensor(s, "TT-401", ph.coolerOut);
+  setSensor(s, "LT-401", (s.tanks["TK-401"].volume / s.tanks["TK-401"].capacity) * 100);
   setSensor(s, "TT-402", ph.iceWater);
   s.tanks["TK-310"].temp = ph.hwTemp;
   ["T-501", "T-502", "T-503"].forEach((id, i) => {
@@ -845,6 +878,7 @@ function sample(s: SimState) {
     reqTemp: s.rules.requiredTemp,
     hwTemp: Math.round(ph.hwTemp * 10) / 10,
     coolerOut: Math.round(ph.coolerOut * 10) / 10,
+    regenOut: Math.round(ph.regenOut * 10) / 10,
     feedFlow: Math.round(ph.feedFlow),
     receptionFlow: Math.round(ph.receptionFlow + ph.transferFlow * 0),
   });
@@ -867,9 +901,9 @@ export function tick(s: SimState, dt = DT, force = false) {
     s.phys.hwTemp = approach(s.phys.hwTemp, s.rules.hwSetpoint, 6, dt);
     if (s.valves["TCV-310"].mode === "auto") s.valves["TCV-310"].opening = 0;
   }
-  if (st !== 3 && st !== 4) {
-    s.phys.coolerOut = approach(s.phys.coolerOut, st > 4 ? 4 : 20, 8, dt);
+  if (st < 2 || st > 4) {
     s.phys.iceWater = approach(s.phys.iceWater, 2, 6, dt);
+    if (s.valves["FCV-301"].mode === "auto") s.valves["FCV-301"].opening = 0;
   }
   if (s.valves["FDV-301"].moving > 0 && st !== 2) s.valves["FDV-301"].moving = Math.max(0, s.valves["FDV-301"].moving - dt);
   if (st !== 6) s.phys.gateOpen = Math.max(0, s.phys.gateOpen - dt / 1.5);

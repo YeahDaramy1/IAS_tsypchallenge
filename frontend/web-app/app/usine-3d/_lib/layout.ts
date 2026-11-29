@@ -13,14 +13,15 @@ export const POS = {
   tk205: [-24, 0, 8.2] as V3,
   tk301: [-19.5, 0, -1.5] as V3,
   p301: [-16.75, 0, -1.5] as V3,
-  e301: [-8.4, 0, -1.9] as V3,
-  tk310: [-14, 0, -7] as V3,
-  p310: [-11, 0, -5] as V3,
+  e301: [-6.5, 0, -1.9] as V3,
+  e310: [-11.5, 0, -5.6] as V3,
+  tk310: [-7.6, 0, -5.6] as V3,
+  p310: [-9.2, 0, -5.6] as V3,
+  cp301: [-14.6, 0, 2.9] as V3,
   fdv: [0, 1.6, 3.4] as V3,
-  p320: [-2.5, 0, -5] as V3,
-  ct320: [4.2, 0, -5.5] as V3,
-  e401: [9, 0, -1.9] as V3,
-  ch401: [9, 0, -6.6] as V3,
+  tk401: [9.5, 0, -2.5] as V3,
+  p402: [12, 0, -2.5] as V3,
+  ch401: [9, 0, -7.2] as V3,
   p401: [12, 0, -4.2] as V3,
   tanks: [
     [19, 0, -7],
@@ -58,47 +59,53 @@ export const PIPES: PipeDef[] = [
   { id: "L-203", points: [[-27.34, 1.05, 1.2], [-27.15, 1.05, 1.2], [-27.15, 1.05, 1.62]], fluid: "raw", radius: 0.025, supports: false },
   { id: "L-204", points: [[-24, H, -1.5], [-24, H, 6.75]], fluid: "rejected" },
   { id: "L-205", points: [[-24, H, -1.5], [-20.3, H, -1.5]], fluid: "raw" },
-  // Pasteurisation — produit
+  // Pasteurisation HTST — produit
   { id: "L-301", points: [[-19.5, 0.4, -1.5], [-17.6, 0.45, -1.5]], fluid: "raw", supports: false },
-  { id: "L-302", points: [[-17.2, 1.0, -1.5], [-17.2, H, -1.5], [-12.6, H, -1.5], [-12.6, 0.75, -1.5], [-11.95, 0.75, -1.5]], fluid: "raw" },
+  { id: "L-302", points: [[-17.2, 1.0, -1.5], [-17.2, H, -1.5], [-12.6, H, -1.5], [-12.6, 0.75, -1.5], [-12.05, 0.75, -1.5]], fluid: "raw" },
   {
     id: "HT-301",
     points: [
-      [-11.95, 2.05, -1.5],
-      [-12.9, 2.05, -1.5],
-      [-12.9, 2.05, 3.4],
-      [-12.9, 1.0, 3.4],
-      [-2, 1.0, 3.4],
-      [-2, 1.4, 3.4],
+      [-4.3, 2.05, -0.95],
+      [-4.3, 2.05, 1.2],
+      [-1.4, 2.05, 1.2],
+      [-1.4, 1.0, 1.2],
+      [-1.4, 1.0, 3.4],
+      [-10, 1.08, 3.4],
       [-10, 1.4, 3.4],
-      [-10, 1.8, 3.4],
-      [-2, 1.8, 3.4],
-      [-2, 2.2, 3.4],
+      [-1.4, 1.48, 3.4],
+      [-1.4, 1.8, 3.4],
+      [-10, 1.88, 3.4],
       [-10, 2.2, 3.4],
-      [-10, 2.6, 3.4],
-      [-1.0, 2.6, 3.4],
-      [-1.0, 1.6, 3.4],
+      [-1.4, 2.28, 3.4],
+      [-0.9, 2.28, 3.4],
+      [-0.9, 1.6, 3.4],
       [-0.38, 1.6, 3.4],
     ],
     fluid: "hot",
     selectable: true,
     supports: false,
   },
-  { id: "L-303", points: [[0.38, 1.6, 3.4], [1.5, 1.6, 3.4], [1.5, 3.0, 3.4], [1.5, 3.0, -1.5], [-4.75, 3.0, -1.5], [-4.75, 2.05, -1.5], [-5.15, 2.05, -1.5]], fluid: "hot", supports: false },
+  { id: "L-303", points: [[0.38, 1.6, 3.4], [1.2, 1.6, 3.4], [1.2, 0.55, 3.4], [1.2, 0.55, 0.1], [-6.7, 0.55, 0.1], [-6.7, 0.55, -0.6], [-6.7, 0.75, -0.6], [-6.7, 0.75, -0.95]], fluid: "hot", supports: false },
   { id: "L-304", points: [[0, 1.2, 3.4], [0, 0.3, 3.4], [-19.5, 0.3, 3.4], [-19.5, 0.3, 0.3], [-19.5, 2.9, 0.3], [-19.5, 2.9, -1.5], [-19.5, 2.45, -1.5]], fluid: "rejected", selectable: true, supports: false },
-  { id: "L-305", points: [[-5.15, 0.75, -1.5], [-4.8, 0.75, -1.5], [-4.8, 0.75, -0.4], [-4.8, H, -0.4], [6.5, H, -0.4], [6.5, H, -1.5], [6.5, 2.05, -1.5], [7.05, 2.05, -1.5]], fluid: "cooled" },
-  // Pasteurisation — utilités
-  { id: "L-311", points: [[-12.9, 0.6, -7], [-11, 0.6, -7], [-11, 0.6, -6.3], [-11, 0.45, -6.3], [-11, 0.45, -5.85]], fluid: "hotwater", supports: false, radius: 0.06 },
-  { id: "L-312", points: [[-11, 1.0, -5.45], [-11, 2.05, -5.45], [-11, 2.05, -3.6], [-12.2, 2.05, -3.6], [-12.2, 2.05, -2.3], [-11.95, 2.05, -2.3]], fluid: "hotwater", radius: 0.06 },
-  { id: "L-313", points: [[-11.95, 0.75, -2.3], [-13.6, 0.75, -2.3], [-13.6, 0.75, -4.4], [-13.6, 2.0, -4.4], [-13.6, 2.0, -5.9]], fluid: "hotwater", radius: 0.06 },
-  { id: "L-321", points: [[3.3, 0.45, -5], [-1.65, 0.45, -5]], fluid: "water", radius: 0.06, supports: false },
-  { id: "L-322", points: [[-2.05, 1.0, -5], [-2.05, 1.3, -5], [-4.75, 1.3, -5], [-4.75, 1.3, -2.3], [-4.75, 0.75, -2.3], [-5.15, 0.75, -2.3]], fluid: "water", radius: 0.06 },
-  { id: "L-323", points: [[-5.15, 2.05, -2.3], [-4.75, 2.05, -2.3], [-4.75, 2.5, -2.3], [-4.75, 2.5, -5.6], [3.6, 2.5, -5.6], [3.6, 1.9, -5.6]], fluid: "water", radius: 0.06 },
-  // Refroidissement
-  { id: "L-401", points: [[10.95, 0.75, -1.5], [11.6, 0.75, -1.5], [11.6, H, -1.5], [15, H, -1.5]], fluid: "cooled" },
-  { id: "L-411", points: [[10.2, 0.45, -5.7], [12, 0.45, -5.7], [12, 0.45, -5.05]], fluid: "water", radius: 0.06, supports: false },
-  { id: "L-412", points: [[12, 1.0, -4.65], [12, 2.05, -4.65], [12, 2.05, -2.3], [10.95, 2.05, -2.3]], fluid: "water", radius: 0.06 },
-  { id: "L-413", points: [[7.05, 0.75, -2.3], [6.6, 0.75, -2.3], [6.6, 0.75, -4.6], [7.8, 0.75, -4.6], [7.8, 0.75, -5.7]], fluid: "water", radius: 0.06, supports: false },
+  { id: "L-306", points: [[-12.05, 2.05, -2.3], [-12.5, 2.05, -2.3], [-12.5, 3.1, -2.3], [-0.65, 3.1, -2.3], [-0.65, 3.1, -1.5], [-0.65, 2.05, -1.5], [-0.98, 2.05, -1.5]], fluid: "pasteurized", supports: false },
+  { id: "L-305", points: [[-4.3, 0.75, -0.95], [-4.3, 0.75, -0.4], [-4.3, H, -0.4], [7.0, H, -0.4], [7.0, H, -2.5], [7.9, H, -2.5]], fluid: "cooled" },
+  // Groupe eau chaude (vapeur → eau chaude)
+  { id: "L-311", points: [[-7.6, 0.42, -5.6], [-8.35, 0.45, -5.6]], fluid: "hotwater", supports: false, radius: 0.06 },
+  { id: "L-312", points: [[-8.75, 1.0, -5.6], [-8.75, 1.4, -5.6], [-8.75, 1.4, -5.2], [-9.6, 1.4, -5.2], [-9.6, 0.75, -5.2], [-10.38, 0.75, -5.2]], fluid: "hotwater", supports: false, radius: 0.06 },
+  { id: "L-313", points: [[-10.38, 2.05, -5.2], [-9.9, 2.05, -5.2], [-9.9, 2.6, -5.2], [-9.9, 2.6, -3.6], [-4.3, 2.6, -3.6], [-4.3, 0.75, -3.6], [-4.3, 0.75, -2.85]], fluid: "hotwater", supports: false, radius: 0.06 },
+  { id: "L-314", points: [[-6.7, 2.05, -2.85], [-6.7, 2.05, -5.6], [-7.6, 2.05, -5.6], [-7.6, 1.85, -5.6]], fluid: "hotwater", supports: false, radius: 0.06 },
+  { id: "L-315", points: [[-13.2, 4.2, -14.2], [-13.2, 4.2, -6.0], [-13.2, 2.05, -6.0], [-12.65, 2.05, -6.0]], fluid: "steam", supports: false, radius: 0.06 },
+  { id: "L-316", points: [[-12.65, 0.75, -6.0], [-13.2, 0.75, -6.0], [-13.2, 0.25, -6.0]], fluid: "water", supports: false, radius: 0.035 },
+  { id: "L-317", points: [[-21, 4.2, -14.2], [4, 4.2, -14.2]], fluid: "steam", supports: false, radius: 0.09 },
+  // Eau glacée : section refroidissement E-301 + double enveloppe TK-401
+  { id: "L-411", points: [[10.2, 0.45, -6.3], [12, 0.45, -6.3], [12, 0.45, -5.05]], fluid: "water", radius: 0.06, supports: false },
+  { id: "L-412", points: [[12, 1.0, -4.65], [12, 1.25, -4.65], [0.2, 1.25, -4.65], [0.2, 1.25, -2.3], [0.2, 0.75, -2.3], [-0.98, 0.75, -2.3]], fluid: "water", radius: 0.06, supports: false },
+  { id: "L-413", points: [[-0.98, 2.05, -2.3], [0.5, 2.05, -2.3], [0.5, 2.05, -5.6], [7.8, 2.05, -5.6], [7.8, 1.2, -5.6], [7.8, 1.2, -6.3]], fluid: "water", radius: 0.06, supports: false },
+  { id: "L-414", points: [[8.4, 0.7, -6.3], [8.4, 0.7, -4.0]], fluid: "water", radius: 0.05, supports: false },
+  { id: "L-415", points: [[9.0, 3.0, -4.0], [9.0, 3.0, -6.0], [9.0, 1.2, -6.0], [9.0, 1.2, -6.3]], fluid: "water", radius: 0.05, supports: false },
+  // Tank tampon → stockage
+  { id: "L-401", points: [[9.5, 0.45, -2.5], [11.15, 0.45, -2.5]], fluid: "cooled", supports: false },
+  { id: "L-403", points: [[11.55, 1.0, -2.5], [11.55, H, -2.5], [13.2, H, -2.5], [13.2, H, -1.5], [15, H, -1.5]], fluid: "cooled" },
   // Stockage
   { id: "L-402", points: [[15, H, -1.5], [tx(2), H, -1.5]], fluid: "cooled", selectable: true },
   ...[0, 1, 2].map((i) => ({ id: `L-5${i + 1}1`, points: [[tx(i), H, -1.5], [tx(i), H, -4.75]] as V3[], fluid: "cooled" as Fluid, supports: false })),
@@ -128,7 +135,6 @@ export function pipeStates(s: SimState): Record<string, PipeState> {
   const feed = st === 2 && ph.feedFlow > 0;
   const s1Sample = st === 1 && (sub === "sample" || sub === "measure") && s.proc.phaseTime < 5 && s.valves["SV-201"].open && s.running;
   const s2Sample = st === 5 && (sub === "sample" || sub === "measure") && s.proc.phaseTime < 5 && s.valves["SV-601"].open && s.running;
-  const cooledFlow = (feed && forward) || (st === 3 && s.running) || ph.storageFlow > 0;
   const r: Record<string, PipeState> = {};
   const set = (id: string, active: boolean, fluid?: Fluid) => (r[id] = { active: active && !s.emergency, fluid: fluid ?? PIPES.find((p) => p.id === id)!.fluid });
   set("HSE-101", reception);
@@ -145,20 +151,21 @@ export function pipeStates(s: SimState): Record<string, PipeState> {
   set("HT-301", feed, ph.holdEndTemp >= s.rules.requiredTemp ? "hot" : "raw");
   set("L-303", feed && forward);
   set("L-304", feed && !forward);
-  set("L-305", cooledFlow && v("V-305"));
+  set("L-306", feed && forward);
+  set("L-305", feed && forward && v("V-305"));
   const hw = st === 2 && on("P-310");
-  set("L-311", hw);
-  set("L-312", hw && s.valves["TCV-310"].open);
-  set("L-313", hw && s.valves["TCV-310"].open);
-  const cw = st === 2 && on("P-320");
-  set("L-321", cw);
-  set("L-322", cw);
-  set("L-323", cw);
-  const iw = (st === 3 || st === 4) && on("P-401");
-  set("L-411", iw);
-  set("L-412", iw);
-  set("L-413", iw);
-  set("L-401", (st === 3 && v("V-401") && s.running) || ph.storageFlow > 0);
+  ["L-311", "L-312", "L-313", "L-314"].forEach((id) => set(id, hw));
+  const steam = st === 2 && s.valves["TCV-310"].open && s.valves["TCV-310"].opening > 0;
+  set("L-315", steam);
+  set("L-316", steam);
+  set("L-317", steam);
+  const iw = st >= 2 && st <= 4 && on("P-401");
+  ["L-411", "L-412", "L-413"].forEach((id) => set(id, iw));
+  const jacket = iw && (st === 3 || st === 4 || (feed && forward));
+  set("L-414", jacket);
+  set("L-415", jacket);
+  set("L-401", ph.storageFlow > 0);
+  set("L-403", ph.storageFlow > 0);
   set("L-402", ph.storageFlow > 0);
   ["T-501", "T-502", "T-503"].forEach((tid, i) => {
     set(`L-5${i + 1}1`, ph.storageFlow > 0 && b?.targetTank === tid);
@@ -172,6 +179,9 @@ export function pipeStates(s: SimState): Record<string, PipeState> {
 
 export const FLUID_COLORS: Record<Fluid, string> = {
   raw: "#f7f5ee",
+  preheated: "#ffd59a",
+  pasteurized: "#ffc266",
+  steam: "#d9dee4",
   hot: "#ff8a2a",
   cooled: "#9fdcff",
   water: "#2f7bff",
@@ -181,9 +191,12 @@ export const FLUID_COLORS: Record<Fluid, string> = {
 
 export const FLUID_LABELS: Record<Fluid, string> = {
   raw: "Lait cru",
+  preheated: "Lait préchauffé (régénération)",
+  pasteurized: "Lait pasteurisé (côté régénération)",
+  steam: "Vapeur",
   hot: "Lait chaud",
   cooled: "Lait refroidi",
-  water: "Eau (refroidissement / glacée)",
+  water: "Eau glacée",
   hotwater: "Eau chaude (fluide chauffant)",
   rejected: "Lait rejeté / dérivé",
 };

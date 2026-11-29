@@ -73,7 +73,7 @@ export function Inspector() {
       {info.pump && <PumpPanel id={info.pump} />}
       {info.tank && <TankPanel id={info.tank} />}
       {info.station && <StationPanel n={info.station} />}
-      {(info.id === "E-301" || info.id === "TK-310" || info.id === "HT-301") && <PasteurPanel />}
+      {["E-301", "E-310", "TK-310", "HT-301", "CP-301", "TCV-310"].includes(info.id) && <PasteurPanel />}
       {info.id === "TRK-101" && <TruckPanel />}
       {(info.id === "REL-701" || info.id === "GATE-701") && <ReleasePanel />}
       {info.sensors && info.sensors.length > 0 && <SensorsPanel ids={info.sensors} />}
@@ -338,8 +338,19 @@ function PasteurPanel() {
       <KV k="T requise" v={`${sim.rules.requiredTemp} °C`} />
       <KV k="Temps de chambrage" v={`${fmt(ph.holdingTime, 1, "s")} (requis ${sim.rules.requiredHold} s)`} tone={ph.holdingTime >= sim.rules.requiredHold ? "ok" : "alarm"} />
       <KV k="Débit" v={`${Math.round(ph.feedFlow)} L/h`} />
+      <div className="my-1 rounded border border-slate-800 bg-slate-900/60 p-1.5">
+        <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Profil de température du lait</div>
+        <KV k="Entrée lait cru" v={fmt(b.raw.temp, 1, "°C")} />
+        <KV k="→ Régénération (TT-306)" v={fmt(ph.regenOut, 1, "°C")} />
+        <KV k="→ Chauffage / chambreur (TT-303)" v={fmt(ph.holdEndTemp, 1, "°C")} />
+        <KV k="→ Après régénération (TT-304)" v={fmt(ph.pastRegenOut, 1, "°C")} />
+        <KV k="→ Sortie eau glacée (TT-305)" v={fmt(ph.coolSectionOut, 1, "°C")} />
+        <KV k="→ Tank tampon (TT-401)" v={fmt(ph.coolerOut, 1, "°C")} />
+        <KV k="Récupération de chaleur" v={ph.holdEndTemp > b.raw.temp + 5 ? `${Math.round(((ph.regenOut - b.raw.temp) / (ph.holdEndTemp - b.raw.temp)) * 100)} %` : "—"} />
+      </div>
       <KV k="Eau chaude (TT-310)" v={fmt(ph.hwTemp, 1, "°C")} tone={sim.fault === "active" ? "alarm" : undefined} />
-      <KV k="Ouverture TCV-310" v={`${Math.round(sim.valves["TCV-310"].opening)} %`} />
+      <KV k="Ouverture vanne vapeur TCV-310" v={`${Math.round(sim.valves["TCV-310"].opening)} %`} />
+      <KV k="Ouverture FCV-301 (débit)" v={`${Math.round(sim.valves["FCV-301"].opening)} %`} />
       <KV k="Conformité" v={ph.compliant ? "CONFORME" : "NON CONFORME"} tone={ph.compliant ? "ok" : "alarm"} />
       <KV k="Volume pasteurisé" v={`${Math.round(rec.forwardVolume)} / ${b.volumeInitial} L`} />
       <KV k="Dérivations" v={rec.diversions} />
@@ -353,7 +364,7 @@ function PasteurPanel() {
         </Btn>
         {sim.fault === "active" && (
           <Btn tone="warn" onClick={a.clearFault}>
-            Acquitter défaut chauffage
+            Acquitter défaut vapeur
           </Btn>
         )}
       </div>
@@ -471,7 +482,7 @@ function Overview({ sim }: { sim: SimState }) {
       </Section>
       <Section title="Équipements clés">
         <div className="flex flex-col gap-1">
-          {["TRK-101", "TK-101", "ST-201", "E-301", "HT-301", "FDV-301", "E-401", "T-501", "T-502", "T-503", "ST-601", "REL-701"].map((id) => (
+          {["TRK-101", "TK-101", "ST-201", "E-301", "HT-301", "FDV-301", "CP-301", "TK-401", "T-501", "T-502", "T-503", "ST-601", "REL-701"].map((id) => (
             <button key={id} type="button" onClick={() => a.focusObject(id)} className="flex items-center justify-between rounded px-1.5 py-1 text-left text-xs hover:bg-slate-800">
               <span>
                 <span className="font-mono text-sky-300">{id}</span> <span className="text-slate-300">{CATALOG[id].name}</span>
@@ -484,10 +495,12 @@ function Overview({ sim }: { sim: SimState }) {
       <Section title="Légende des flux">
         {[
           ["#f7f5ee", "Lait cru"],
-          ["#ff8a2a", "Lait chaud (pasteurisation)"],
-          ["#9fdcff", "Lait refroidi"],
-          ["#2f7bff", "Eau de refroidissement / glacée"],
+          ["#ff8a2a", "Lait chaud (chauffage, chambreur)"],
+          ["#ffc266", "Lait pasteurisé côté régénération"],
+          ["#9fdcff", "Lait pasteurisé refroidi"],
+          ["#2f7bff", "Eau glacée"],
           ["#ff4d1a", "Eau chaude (fluide chauffant)"],
+          ["#d9dee4", "Vapeur"],
           ["#ff2d2d", "Lait rejeté / dérivé"],
         ].map(([c, l]) => (
           <div key={l} className="flex items-center gap-2 text-xs text-slate-300">

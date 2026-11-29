@@ -3,26 +3,25 @@
 import { POS, PIPES } from "../../_lib/layout";
 import { useSim } from "../../_lib/store";
 import { M, Tag } from "./core";
-import { Chiller, CoolingWaterTank, Coupling, DiversionValve, Gate, HotWaterHeater, MilkScanStation, ReleaseStation, Truck } from "./equipment";
+import { Chiller, ControlPanel, Coupling, DiversionValve, Gate, MilkScanStation, PasteurizerSkid, ReleaseStation, SteamTrap, Truck } from "./equipment";
 import { FlowMeter, Gauge, PlateHX, Probe, Pump, Tank, ValveBF } from "./parts";
 import { FlowPipe } from "./FlowPipe";
 
 const tx = (i: number) => POS.tanks[i][0];
 
 function HoldingTubeFrame() {
-  // Châssis support du chambreur
+  // Châssis support du chambreur (pente montante)
   return (
     <group raycast={() => null}>
-      {[-11.8, -6, -1.4].map((x) => (
+      {[-10.2, -7.3, -4.4, -1.2].map((x) => (
         <group key={x}>
-          <mesh position={[x, 1.4, 3.15]} material={M.steelDark} castShadow>
-            <boxGeometry args={[0.06, 2.8, 0.06]} />
-          </mesh>
-          <mesh position={[x, 1.4, 3.65]} material={M.steelDark} castShadow>
-            <boxGeometry args={[0.06, 2.8, 0.06]} />
-          </mesh>
-          {[0.9, 1.3, 1.7, 2.1, 2.5].map((y) => (
-            <mesh key={y} position={[x, y, 3.4]} material={M.steelDark}>
+          {[3.15, 3.65].map((z) => (
+            <mesh key={z} position={[x, 1.25, z]} material={M.steelDark} castShadow>
+              <boxGeometry args={[0.06, 2.5, 0.06]} />
+            </mesh>
+          ))}
+          {[0.95, 1.35, 1.75, 2.15].map((y, i) => (
+            <mesh key={y} position={[x, y + ((x + 10.2) / 8.6) * 0.08 * (i % 2 === 0 ? -1 : 1) + 0.04, 3.4]} material={M.steelDark}>
               <boxGeometry args={[0.05, 0.03, 0.56]} />
             </mesh>
           ))}
@@ -39,7 +38,7 @@ function HoldingTag() {
   const reqH = useSim((s) => s.sim.rules.requiredHold);
   const ok = t >= req && ht >= reqH;
   return (
-    <Tag position={[-6, 3.25, 3.4]} tone={ht === 0 ? "default" : ok ? "ok" : "alarm"}>
+    <Tag position={[-5.7, 2.9, 3.4]} tone={ht === 0 ? "default" : ok ? "ok" : "alarm"}>
       HT-301 Chambreur · {t.toFixed(1)} °C / {req} °C · {ht.toFixed(1)} s / {reqH} s
     </Tag>
   );
@@ -70,67 +69,78 @@ export function Plant() {
       <ValveBF id="V-204" position={[-24, 1.6, 3.5]} axis="z" />
       <Tank id="TK-205" position={POS.tk205} radius={1.5} height={3.5} legH={0.9} accent="#dc2626" />
 
-      {/* 3. Pasteurisation */}
+      {/* 3. Pasteurisation — skid HTST */}
+      <PasteurizerSkid />
       <Tank id="TK-301" position={POS.tk301} radius={0.8} height={1.6} legH={0.7} />
       <ValveBF id="V-301" position={[-18.35, 0.44, -1.5]} r={0.07} />
       <Pump id="P-301" position={POS.p301} rotY={Math.PI} />
-      <FlowMeter id="FT-301" position={[-15, 1.6, -1.5]} />
-      <Gauge id="PI-301" position={[-13.7, 1.68, -1.5]} />
+      <FlowMeter id="FT-301" position={[-15.5, 1.6, -1.5]} />
+      <ValveBF id="FCV-301" position={[-14.3, 1.6, -1.5]} control />
+      <Gauge id="PI-301" position={[-13.4, 1.68, -1.5]} />
       <PlateHX
         id="E-301"
         position={POS.e301}
-        half={3.0}
+        half={5.0}
+        frames={[-0.2, 2.2]}
         column
+        labelKeys={["echangeur", "pasteurisateur"]}
         sections={[
-          { from: -2.75, to: -0.2, a: "#f7f5ee", b: "#ff4d1a", label: "Section chauffage : lait ⇄ eau chaude" },
-          { from: 0.2, to: 2.75, a: "#ffb36b", b: "#2f7bff", label: "Section refroidissement : lait ⇄ eau" },
+          { from: -4.75, to: -0.45, a: "#f7f5ee", b: "#ffc266", label: "RÉGÉNÉRATION : lait cru ⇄ lait pasteurisé" },
+          { from: 0.05, to: 1.95, a: "#ffd59a", b: "#ff4d1a", label: "CHAUFFAGE : lait ⇄ eau chaude" },
+          { from: 2.45, to: 4.75, a: "#ffc266", b: "#2f7bff", label: "REFROIDISSEMENT : lait ⇄ eau glacée" },
         ]}
         ports={[
-          { side: "head", y: 0.75, z: 0.4, color: "#f7f5ee" },
-          { side: "head", y: 2.05, z: 0.4, color: "#ff8a2a" },
-          { side: "head", y: 2.05, z: -0.4, color: "#ff4d1a" },
-          { side: "head", y: 0.75, z: -0.4, color: "#ff4d1a" },
-          { side: "follower", y: 2.05, z: 0.4, color: "#ff8a2a" },
-          { side: "follower", y: 0.75, z: 0.4, color: "#9fdcff" },
-          { side: "follower", y: 0.75, z: -0.4, color: "#2f7bff" },
-          { side: "follower", y: 2.05, z: -0.4, color: "#2f7bff" },
+          { p: [-5.55, 0.75, 0.4], dir: "-x", color: "#f7f5ee" },
+          { p: [-5.55, 2.05, -0.4], dir: "-x", color: "#ffc266" },
+          { p: [-0.2, 0.75, 0.95], dir: "+z", color: "#ff8a2a" },
+          { p: [-0.2, 2.05, -0.95], dir: "-z", color: "#ff4d1a" },
+          { p: [2.2, 2.05, 0.95], dir: "+z", color: "#ff8a2a" },
+          { p: [2.2, 0.75, 0.95], dir: "+z", color: "#9fdcff" },
+          { p: [2.2, 0.75, -0.95], dir: "-z", color: "#ff4d1a" },
+          { p: [5.52, 2.05, 0.4], dir: "+x", color: "#ffc266" },
+          { p: [5.52, 0.75, -0.4], dir: "+x", color: "#2f7bff" },
+          { p: [5.52, 2.05, -0.4], dir: "+x", color: "#2f7bff" },
         ]}
       />
-      <Tank id="TK-310" position={POS.tk310} radius={1.1} height={2.6} legH={0.5} insulated accent="#c2410c" />
-      <HotWaterHeater />
-      <Probe id="TT-310" position={[-13.5, 3.3, -6.6]} tag />
-      <Pump id="P-310" position={POS.p310} rotY={Math.PI / 2} color={M.paintRed} />
-      <ValveBF id="TCV-310" position={[-11, 2.05, -4.5]} axis="z" r={0.06} />
+      <Probe id="TT-306" position={[-6.7, 2.45, -1.9]} tag />
+      <Probe id="TT-304" position={[-6.5, 3.1, -2.3]} tag />
+      <ControlPanel />
+      {/* Groupe eau chaude (vapeur → eau chaude) */}
+      <PlateHX
+        id="E-310"
+        position={POS.e310}
+        half={0.6}
+        plateHeight={1.95}
+        frameMat={M.paintRed}
+        sections={[{ from: -0.4, to: 0.4, a: "#d9dee4", b: "#ff4d1a", label: "Vapeur ⇄ eau chaude" }]}
+        ports={[
+          { p: [1.12, 0.75, 0.4], dir: "+x", color: "#ff4d1a" },
+          { p: [1.12, 2.05, 0.4], dir: "+x", color: "#ff4d1a" },
+          { p: [-1.15, 2.05, -0.4], dir: "-x", color: "#d9dee4" },
+          { p: [-1.15, 0.75, -0.4], dir: "-x", color: "#64748b" },
+        ]}
+      />
+      <Tank id="TK-310" position={POS.tk310} radius={0.45} height={1.2} legH={0.5} insulated accent="#c2410c" />
+      <Pump id="P-310" position={POS.p310} color={M.paintRed} />
+      <ValveBF id="TCV-310" position={[-13.2, 4.2, -9.5]} axis="z" r={0.06} control />
+      <SteamTrap />
+      <Probe id="TT-310" position={[-7.2, 2.6, -3.6]} tag />
       <HoldingTubeFrame />
       <HoldingTag />
-      <Probe id="TT-302" position={[-11.6, 1.0, 3.4]} up={false} />
-      <Probe id="TT-303" position={[-1.6, 2.6, 3.4]} tag />
+      <Probe id="TT-302" position={[-1.4, 1.0, 2.3]} up={false} />
+      <Probe id="TT-303" position={[-1.15, 2.28, 3.4]} tag />
       <DiversionValve />
-      <ValveBF id="V-305" position={[-2.6, 1.6, -0.4]} />
-      <Probe id="TT-304" position={[-1.0, 1.6, -0.4]} tag />
-      <Pump id="P-320" position={POS.p320} color={M.paintGreen} />
-      <CoolingWaterTank />
-      <Probe id="TT-305" position={[0, 2.5, -5.6]} />
+      <ValveBF id="V-305" position={[-2.8, 1.6, -0.4]} />
+      <Probe id="TT-305" position={[-1.8, 1.6, -0.4]} tag />
 
-      {/* 4. Refroidissement */}
-      <PlateHX
-        id="E-401"
-        position={POS.e401}
-        half={1.6}
-        sections={[{ from: -1.35, to: 1.35, a: "#9fdcff", b: "#2f7bff", label: "Lait pasteurisé ⇄ eau glacée" }]}
-        ports={[
-          { side: "head", y: 2.05, z: 0.4, color: "#9fdcff" },
-          { side: "head", y: 0.75, z: -0.4, color: "#2f7bff" },
-          { side: "follower", y: 0.75, z: 0.4, color: "#9fdcff" },
-          { side: "follower", y: 2.05, z: -0.4, color: "#2f7bff" },
-        ]}
-        frameMat={M.paintGrey}
-      />
+      {/* 4. Refroidissement — eau glacée + tank tampon */}
       <Chiller />
       <Pump id="P-401" position={POS.p401} rotY={Math.PI / 2} color={M.paintGreen} />
-      <Probe id="TT-402" position={[12, 2.05, -3.4]} />
-      <Probe id="TT-401" position={[12.5, 1.6, -1.5]} tag />
-      <ValveBF id="V-401" position={[13.6, 1.6, -1.5]} />
+      <Probe id="TT-402" position={[6, 1.25, -4.65]} />
+      <Tank id="TK-401" position={POS.tk401} radius={1.6} height={3.4} legH={0.9} insulated />
+      <ValveBF id="V-401" position={[10.4, 0.45, -2.5]} r={0.07} />
+      <Pump id="P-402" position={POS.p402} rotY={Math.PI} />
+      <Probe id="TT-401" position={[12.6, 1.6, -2.5]} tag />
 
       {/* 5. Stockage */}
       {[0, 1, 2].map((i) => (

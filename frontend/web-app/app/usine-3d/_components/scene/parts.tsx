@@ -12,15 +12,16 @@ const glow = emissive("#fbbf24", 1.2);
 const manualMat = emissive("#fb923c", 1.4);
 
 // ───────────── Vanne papillon à actionneur pneumatique ─────────────
-export function ValveBF({ id, position, axis = "x", r = 0.08, label = true }: { id: string; position: V3; axis?: "x" | "z"; r?: number; label?: boolean }) {
+export function ValveBF({ id, position, axis = "x", r = 0.08, label = true, control = false }: { id: string; position: V3; axis?: "x" | "z"; r?: number; label?: boolean; control?: boolean }) {
   const disc = useRef<THREE.Group>(null);
   const ind = useRef<THREE.Group>(null);
   const open = useSim((s) => s.sim.valves[id]?.open ?? false);
   const manual = useSim((s) => s.sim.valves[id]?.mode === "manual");
+  const opening = useSim((s) => Math.round(s.sim.valves[id]?.opening ?? 0));
   const related = useRelated(id);
   useFrame((_, dt) => {
     if (useSim.getState().sim.paused) return;
-    const t = open ? Math.PI / 2 : 0;
+    const t = control ? (opening / 100) * (Math.PI / 2) : open ? Math.PI / 2 : 0;
     if (disc.current) disc.current.rotation.y = damp(disc.current.rotation.y, t, 5, dt);
     if (ind.current) ind.current.rotation.y = damp(ind.current.rotation.y, t, 5, dt);
   });
@@ -43,9 +44,24 @@ export function ValveBF({ id, position, axis = "x", r = 0.08, label = true }: { 
       <mesh position={[0, R + 0.07, 0]} material={M.steelDark}>
         <cylinderGeometry args={[0.016, 0.016, 0.14, 8]} />
       </mesh>
-      <mesh position={[0, R + 0.3, 0]} material={M.brushed} castShadow>
-        <cylinderGeometry args={[0.085, 0.085, 0.32, 18]} />
-      </mesh>
+      {control ? (
+        <group position={[0, R + 0.34, 0]}>
+          {/* actionneur à membrane + positionneur */}
+          <mesh position={[0, 0.06, 0]} material={M.paintBlue} castShadow>
+            <cylinderGeometry args={[0.17, 0.12, 0.14, 22]} />
+          </mesh>
+          <mesh position={[0, -0.06, 0]} material={M.steelDark}>
+            <cylinderGeometry args={[0.02, 0.02, 0.2, 8]} />
+          </mesh>
+          <mesh position={[0.17, -0.04, 0]} material={M.paintGrey}>
+            <boxGeometry args={[0.1, 0.12, 0.09]} />
+          </mesh>
+        </group>
+      ) : (
+        <mesh position={[0, R + 0.3, 0]} material={M.brushed} castShadow>
+          <cylinderGeometry args={[0.085, 0.085, 0.32, 18]} />
+        </mesh>
+      )}
       <mesh position={[0, R + 0.14, 0]} material={M.steelDark}>
         <cylinderGeometry args={[0.095, 0.095, 0.03, 18]} />
       </mesh>
@@ -69,7 +85,7 @@ export function ValveBF({ id, position, axis = "x", r = 0.08, label = true }: { 
       )}
       {label && (
         <Tag position={[0, R + 0.75, 0]} tone={related ? "warn" : open ? "ok" : "default"}>
-          {id} {open ? "▮ OUV" : "▯ FERM"}
+          {id} {control ? `${open ? opening : 0} %` : open ? "▮ OUV" : "▯ FERM"}
           {manual ? " · M" : ""}
         </Tag>
       )}
@@ -394,51 +410,76 @@ export function Tank({
   );
 }
 
-// ───────────── Échangeur à plaques ─────────────
+// ───────────── Échangeur à plaques (bâti, cadres de connexion, pack de plaques, piquages) ─────────────
 export interface HXPort {
-  side: "head" | "follower";
-  y: number;
-  z: number;
+  p: [number, number, number];
+  dir: "-x" | "+x" | "+z" | "-z";
   color: string;
 }
+const DIRV: Record<HXPort["dir"], [number, number, number]> = { "-x": [-1, 0, 0], "+x": [1, 0, 0], "+z": [0, 0, 1], "-z": [0, 0, -1] };
+
+function Nozzle({ port }: { port: HXPort }) {
+  const d = DIRV[port.dir];
+  const alongX = port.dir.endsWith("x");
+  const rot: [number, number, number] = alongX ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0];
+  return (
+    <group>
+      <mesh position={[port.p[0] - d[0] * 0.2, port.p[1], port.p[2] - d[2] * 0.2]} rotation={rot} material={M.steel}>
+        <cylinderGeometry args={[0.075, 0.075, 0.4, 14]} />
+      </mesh>
+      <mesh position={[port.p[0] - d[0] * 0.02, port.p[1], port.p[2] - d[2] * 0.02]} rotation={rot}>
+        <cylinderGeometry args={[0.13, 0.13, 0.04, 16]} />
+        <meshStandardMaterial color={port.color} roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
 export function PlateHX({
   id,
   position,
   half,
   sections,
+  frames = [],
   column = false,
   ports,
   frameMat = M.paintBlue,
+  plateHeight = 1.95,
+  labelKeys = [],
 }: {
   id: string;
   position: V3;
   half: number;
   sections: { from: number; to: number; a: string; b: string; label: string }[];
+  frames?: number[];
   column?: boolean;
   ports: HXPort[];
   frameMat?: THREE.Material;
+  plateHeight?: number;
+  labelKeys?: string[];
 }) {
-  const exploded = useSim((s) => s.ui.pheExploded && (s.ui.selectedId === id || s.ui.focus.key === "echangeur" || s.ui.focus.key === "refroidissement"));
+  const exploded = useSim((s) => s.ui.pheExploded && (s.ui.selectedId === id || labelKeys.includes(s.ui.focus.key)));
+  const showSections = useSim((s) => s.ui.selectedId === id || labelKeys.includes(s.ui.focus.key));
   const plates = useRef<THREE.InstancedMesh>(null);
   const channels = useRef<THREE.InstancedMesh>(null);
   const layout = useMemo(() => {
     const p: { x: number; sec: number }[] = [];
     sections.forEach((s, si) => {
-      const n = Math.max(6, Math.round((s.to - s.from) / 0.11));
+      const n = Math.max(6, Math.round((s.to - s.from) / 0.1));
       for (let i = 0; i <= n; i++) p.push({ x: s.from + ((s.to - s.from) * i) / n, sec: si });
     });
     return p;
   }, [sections]);
-  const plateH = 1.95;
+  const yc = 0.4 + plateHeight / 2;
   const plateW = 1.0;
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     const col = new THREE.Color();
     layout.forEach((p, i) => {
-      m.makeTranslation(p.x, 1.4, 0);
+      m.makeTranslation(p.x, yc, 0);
       plates.current?.setMatrixAt(i, m);
       if (i < layout.length - 1 && layout[i + 1].sec === p.sec) {
-        m.makeTranslation((p.x + layout[i + 1].x) / 2, 1.4, 0);
+        m.makeTranslation((p.x + layout[i + 1].x) / 2, yc, 0);
         channels.current?.setMatrixAt(i, m);
         col.set(i % 2 === 0 ? sections[p.sec].a : sections[p.sec].b);
         channels.current?.setColorAt(i, col);
@@ -453,46 +494,54 @@ export function PlateHX({
       channels.current.instanceMatrix.needsUpdate = true;
       if (channels.current.instanceColor) channels.current.instanceColor.needsUpdate = true;
     }
-  }, [layout, sections]);
+  }, [layout, sections, yc]);
   const plateMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: "#d7dce2", metalness: 0.85, roughness: 0.25, transparent: true, opacity: exploded ? 0.22 : 1, depthWrite: !exploded }),
     [exploded],
   );
   const chanMat = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, opacity: exploded ? 0.9 : 0.0, toneMapped: false, depthWrite: false }), [exploded]);
   const end = column ? half + 1.3 : half;
+  const H = plateHeight + 0.55;
+  const top = 0.4 + plateHeight + 0.2;
   return (
     <Selectable id={id} position={position}>
-      {/* plaque de tête / plaque de serrage */}
-      <mesh position={[-half, 1.3, 0]} material={frameMat} castShadow receiveShadow>
-        <boxGeometry args={[0.3, 2.5, 1.45]} />
+      {/* plaque de tête (fixe) */}
+      <mesh position={[-half, H / 2, 0]} material={frameMat} castShadow receiveShadow>
+        <boxGeometry args={[0.3, H, 1.45]} />
       </mesh>
-      <mesh position={[half, 1.35, 0]} material={frameMat} castShadow>
-        <boxGeometry args={[0.24, 2.3, 1.35]} />
+      {/* plaque de serrage (mobile) */}
+      <mesh position={[half, H / 2 + 0.05, 0]} material={frameMat} castShadow>
+        <boxGeometry args={[0.24, H - 0.2, 1.35]} />
       </mesh>
-      {sections.length > 1 &&
-        sections.slice(1).map((s) => (
-          <mesh key={s.from} position={[s.from - 0.1, 1.38, 0]} material={M.steelDark} castShadow>
-            <boxGeometry args={[0.16, 2.15, 1.25]} />
+      {/* cadres de connexion intermédiaires */}
+      {frames.map((x) => (
+        <group key={x}>
+          <mesh position={[x, yc, 0]} material={frameMat} castShadow>
+            <boxGeometry args={[0.3, plateHeight + 0.3, 1.4]} />
           </mesh>
-        ))}
+          <mesh position={[x, top + 0.04, 0]} material={M.steelDark}>
+            <boxGeometry args={[0.34, 0.08, 0.3]} />
+          </mesh>
+        </group>
+      ))}
       {column && (
-        <mesh position={[end, 1.35, 0]} material={frameMat} castShadow>
-          <boxGeometry args={[0.22, 2.7, 0.32]} />
+        <mesh position={[end, (top + 0.3) / 2, 0]} material={frameMat} castShadow>
+          <boxGeometry args={[0.22, top + 0.3, 0.32]} />
         </mesh>
       )}
-      {/* barres porteuse / guide */}
-      <mesh position={[(end - half) / 2, 2.55, 0]} material={M.steel} castShadow>
+      {/* barre porteuse (haut) et barre de guidage (bas) */}
+      <mesh position={[(end - half) / 2, top + 0.15, 0]} material={M.steel} castShadow>
         <boxGeometry args={[end + half, 0.14, 0.12]} />
       </mesh>
       <mesh position={[(end - half) / 2, 0.32, 0]} material={M.steel}>
         <boxGeometry args={[end + half, 0.1, 0.1]} />
       </mesh>
-      {/* tirants */}
+      {/* tirants de serrage + écrous */}
       {[
         [0.55, 0.78],
         [0.55, -0.78],
-        [2.3, 0.78],
-        [2.3, -0.78],
+        [top - 0.2, 0.78],
+        [top - 0.2, -0.78],
       ].map(([y, z], i) => (
         <group key={i}>
           <mesh position={[0, y, z]} rotation={[0, 0, Math.PI / 2]} material={M.steelDark}>
@@ -505,29 +554,22 @@ export function PlateHX({
           ))}
         </group>
       ))}
-      {/* pack de plaques */}
+      {/* pack de plaques à joints */}
       <instancedMesh ref={plates} args={[undefined, undefined, layout.length]} material={plateMat} castShadow>
-        <boxGeometry args={[0.025, plateH, plateW]} />
+        <boxGeometry args={[0.022, plateHeight, plateW]} />
       </instancedMesh>
       <instancedMesh ref={channels} args={[undefined, undefined, layout.length]} material={chanMat} raycast={() => null}>
-        <boxGeometry args={[0.05, plateH * 0.9, plateW * 0.9]} />
+        <boxGeometry args={[0.05, plateHeight * 0.9, plateW * 0.9]} />
       </instancedMesh>
-      {/* piquages */}
-      {ports.map((p, i) => {
-        const x = p.side === "head" ? -half - 0.15 : half + 0.12;
-        const dir = p.side === "head" ? -1 : 1;
-        return (
-          <group key={i} position={[x + dir * 0.2, p.y, p.z]}>
-            <mesh rotation={[0, 0, Math.PI / 2]} material={M.steel}>
-              <cylinderGeometry args={[0.075, 0.075, 0.4, 14]} />
-            </mesh>
-            <mesh position={[dir * 0.18, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.13, 0.13, 0.04, 16]} />
-              <meshStandardMaterial color={p.color} roughness={0.5} />
-            </mesh>
-          </group>
-        );
-      })}
+      {/* joints (liseré sombre) */}
+      {!exploded && sections.map((sct) => (
+        <mesh key={sct.label} position={[(sct.from + sct.to) / 2, yc, 0]} material={M.rubber}>
+          <boxGeometry args={[sct.to - sct.from, plateHeight * 0.985, plateW * 0.985]} />
+        </mesh>
+      ))}
+      {ports.map((p, i) => (
+        <Nozzle key={i} port={p} />
+      ))}
       {/* pieds */}
       <mesh position={[-half, 0.03, 0]} material={M.steelDark}>
         <boxGeometry args={[0.6, 0.06, 1.6]} />
@@ -537,10 +579,10 @@ export function PlateHX({
           <boxGeometry args={[0.5, 0.06, 0.6]} />
         </mesh>
       )}
-      {exploded &&
-        sections.map((s) => (
-          <Tag key={s.label} position={[(s.from + s.to) / 2, 2.9, 0]} tone="info" always>
-            {s.label}
+      {showSections &&
+        sections.map((sct) => (
+          <Tag key={sct.label} position={[(sct.from + sct.to) / 2, top + 0.55, 0]} tone="info" always>
+            {sct.label}
           </Tag>
         ))}
     </Selectable>

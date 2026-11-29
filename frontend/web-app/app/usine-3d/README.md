@@ -80,8 +80,8 @@ app/usine-3d/
 |---|-------|------------------|
 | 1 | Réception du lait cru | TRK-101 camion, HSE-101 flexible, CNX-101 raccord, V-101, P-101, FT-101, L-101, V-102, TK-101 |
 | 2 | Station MilkScan AI 1 (dépistage lait cru) | ST-201, ESP-201 (ESP32), AT-201 pH SEN0161, AT-202 CE DFR0300, AT-203 turbidité SEN0189, TT-201 DS18B20, CH-201, HMI-201, LS-201, SV-201, V-203 / V-204, TK-205 quarantaine |
-| 3 | Pasteurisation | TK-301 bac de lancement, V-301, P-301, FT-301, PI-301, E-301 échangeur à plaques (section chauffage + refroidissement), TK-310 + P-310 + TCV-310 + TT-310 eau chaude, HT-301 chambreur, TT-302/TT-303, **FDV-301 vanne de dérivation 3 voies**, L-304 retour, V-305, TT-304, P-320, CT-320, TT-305 |
-| 4 | Refroidissement post-pasteurisation | E-401, CH-401 eau glacée, P-401, TT-401, TT-402, V-401 |
+| 3 | Pasteurisation (skid HTST) | TK-301 bac de lancement à niveau constant, V-301, P-301, FT-301 + **FCV-301** régulation de débit, PI-301, **E-301 pasteurisateur à plaques 3 sections** (régénération / chauffage / refroidissement, 2 cadres de connexion), TT-306, HT-301 chambreur à pente montante, TT-302/TT-303, **FDV-301 vanne de dérivation 3 voies**, L-304 retour, TT-304, TT-305, V-305, **groupe eau chaude** (E-310 réchauffeur vapeur/eau, TCV-310 vanne vapeur, purgeur, TK-310 bâche d'expansion, P-310, TT-310), **CP-301 armoire avec IHM et enregistreur** |
+| 4 | Refroidissement post-pasteurisation | CH-401 groupe d'eau glacée, P-401, TT-402, **TK-401 tank tampon à double enveloppe**, TT-401, V-401, P-402 pompe de transfert |
 | 5 | Stockage | L-402 collecteur, T-501/T-502/T-503, V-5x1 (entrées), V-5x2 (sorties) |
 | 6 | Station MilkScan AI 2 (vérification post-procédé) | SV-601, L-601, ST-601, ESP-601, AT-601…TT-601, CH-601, HMI-601, LS-601 |
 | 7 | Libération | REL-701 poste de libération, GATE-701 barrière du quai |
@@ -100,6 +100,23 @@ Trois contrôles distincts sont clairement séparés dans l'interface : **dépis
 - Décision station 2 : **CONFORME** / **VÉRIFICATION LABO REQUISE** (lot EN ATTENTE) / **NON CONFORME**.
 
 ### Pasteurisation (profil illustratif HTST 72 °C / 15 s)
+
+Configuration inspirée d'un **pasteurisateur HTST industriel standard à plaques** (pas d'une machine d'un
+fabricant précis) : skid inox avec bac de rétention, trajet réel du lait :
+
+```
+lait cru 4 °C → bac de lancement → pompe → débitmètre + vanne de régulation de débit
+→ E-301 RÉGÉNÉRATION (préchauffage ≈ 63 °C par le lait déjà pasteurisé)
+→ E-301 CHAUFFAGE (eau chaude produite par vapeur) ≥ 72 °C → CHAMBREUR (pente montante, 26 L)
+→ FDV-301 ──AVANT──→ E-301 RÉGÉNÉRATION côté chaud (cède sa chaleur, ≈ 15 °C)
+          └─DÉRIVATION→ retour au bac de lancement
+→ E-301 REFROIDISSEMENT eau glacée (≈ 6,5 °C) → tank tampon TK-401 (double enveloppe → ≤ 4 °C) → stockage
+```
+
+- En dérivation, le lait chaud ne revient plus en régénération : le préchauffage chute et la vanne vapeur
+  TCV-310 s'ouvre davantage (visible dans l'inspection et sur l'IHM).
+- L'armoire CP-301 affiche une IHM et un **enregistreur de température** (exigence réglementaire réelle,
+  ici simulée).
 
 - Temps de chambrage = volume du chambreur (26 L) / débit. À 6 000 L/h → 15,6 s ; à 115 % de vitesse → 13,6 s (non conforme).
 - Conforme si T sortie chambreur ≥ T requise **et** temps de chambrage ≥ temps requis.
@@ -139,10 +156,10 @@ Trois contrôles distincts sont clairement séparés dans l'interface : **dépis
 ## Scénarios de test (tous vérifiés dans le navigateur et par `npm run test:usine3d`)
 
 1. **Lot normal complet** — LOT-001 accepté, démarrage en dérivation puis passage AVANT (73 °C / 15,6 s),
-   refroidi à ≈ 3,6 °C, stocké en T-501, CONFORME en station 2 → **LIBÉRÉ**.
+   régénération ≈ 63 °C, sortie eau glacée ≈ 6,5 °C, tank tampon refroidi à ≈ 3,6 °C, stocké en T-501, CONFORME en station 2 → **LIBÉRÉ**.
 2. **Lait cru anormal** — pH 6,28, EC25 6,95 → **REJETER** ; V-204 ouverte, 2 600 L transférés en quarantaine
    TK-205 (flux rouge) ; étapes 3–7 en rouge ; jamais pasteurisé.
-3. **Échec de pasteurisation** — défaut d'eau chaude à 35 % du lot : T chambreur 68,8 °C < 72 °C →
+3. **Échec de pasteurisation** — défaut d'alimentation vapeur (l'eau chaude chute) à 35 % du lot : T chambreur 68,8 °C < 72 °C →
    **DÉRIVATION** ; le passage AVANT manuel est refusé ; après « Acquitter / réparer le défaut », retour AVANT,
    lot terminé et **LIBÉRÉ** avec 1 dérivation tracée.
 4. **Vérification requise** — station 2 : pH 6,46 « à surveiller » → **VÉRIFICATION LABO REQUISE**, lot
@@ -156,7 +173,10 @@ réinitialisation complète.
 
 ## Limites connues
 
-- Simulation pédagogique : modèles thermiques du premier ordre, régulation TCV illustrative, pas de
+- La géométrie 3D est représentative d'un pasteurisateur HTST à plaques standard mais n'est pas la copie
+  d'une machine d'un fabricant (dimensions, nombre de plaques et implantation sont illustratifs) ; pas
+  d'écrémeuse, d'homogénéisateur ni de station NEP modélisés.
+- Simulation pédagogique : modèles thermiques du premier ordre (efficacité de régénération fixe 85 %), régulation TCV illustrative, pas de
   mécanique des fluides. Aucune valeur ne provient des capteurs réels (pas encore de connexion à l'ESP32 ni à
   l'API `fastapi-ai` `/api/v1/sensors/...`).
 - **Échelle de temps compressée** pour les transferts de volume (×60) ; les temps de chambrage et

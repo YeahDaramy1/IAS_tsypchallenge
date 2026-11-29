@@ -283,7 +283,7 @@ export const useSim = create<Store>((set, get) => {
       mutate((s) => {
         if (s.fault !== "active") return;
         s.fault = "cleared";
-        log(s, "ok", "Défaut chauffage acquitté : retour de l'eau chaude à la consigne", "TK-310");
+        log(s, "ok", "Défaut vapeur acquitté : retour de l'eau chaude à la consigne", "E-310");
       }),
     drainTank: (tankId) =>
       mutate((s) => {

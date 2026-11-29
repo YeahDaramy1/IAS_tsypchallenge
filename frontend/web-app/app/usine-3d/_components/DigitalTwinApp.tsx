@@ -26,6 +26,16 @@ function SimulationDriver() {
 function Keyboard() {
   const focusPreset = useSim((s) => s.focusPreset);
   useEffect(() => {
+    // Onglet chargé en arrière-plan : forcer la mesure du canvas 3D au retour au premier plan.
+    const vis = () => document.visibilityState === "visible" && window.dispatchEvent(new Event("resize"));
+    const t = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 600);
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, []);
+  useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key === "Escape") focusPreset("usine");
     };
