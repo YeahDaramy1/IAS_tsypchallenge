@@ -179,6 +179,7 @@ export class TwinRepository implements OnModuleInit, OnModuleDestroy {
     this.chain = this.chain
       .then(async () => {
         const c = await pool.connect();
+        let broken: Error | undefined;
         try {
           await c.query('BEGIN');
           await c.query(
@@ -263,10 +264,12 @@ export class TwinRepository implements OnModuleInit, OnModuleDestroy {
           }
           await c.query('COMMIT');
         } catch (err) {
+          broken = err instanceof Error ? err : new Error(String(err));
           await c.query('ROLLBACK').catch(() => undefined);
           throw err;
         } finally {
-          c.release();
+          // Une connexion en erreur est détruite au lieu d'être remise dans le pool
+          c.release(broken);
         }
       })
       .catch((e) => this.fail(e));
