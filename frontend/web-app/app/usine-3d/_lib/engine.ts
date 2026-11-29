@@ -12,7 +12,6 @@ import {
   fromEc25,
   holdingTimeFor,
   screenPost,
-  screenRaw,
   DECISION_LABEL,
 } from "./rules";
 import { SCENARIOS, STAGES } from "./scenarios";
@@ -54,8 +53,7 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     targetTank: b.targetTank,
     tankId: null,
     filling: "en attente",
-    screening1: null,
-    lab1: null,
+    milkscan: null,
     pasteurization: {
       status: "non commencée",
       requiredTemp: rules.requiredTemp,
@@ -82,9 +80,7 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     valve("V-101", "Vanne de dépotage"),
     valve("V-102", "Vanne d'entrée tank de réception"),
     valve("V-103", "Vanne de sortie tank de réception"),
-    valve("SV-201", "Vanne d'échantillonnage station 1", "sampling"),
-    valve("V-203", "Vanne de routage → pasteurisation"),
-    valve("V-204", "Vanne de routage → quarantaine"),
+    valve("V-203", "Vanne d'entrée pasteurisation"),
     valve("V-301", "Vanne d'entrée alimentation"),
     valve("FCV-301", "Vanne de régulation de débit", "control"),
     valve("TCV-310", "Vanne de régulation vapeur", "control"),
@@ -108,6 +104,7 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     pump("P-310", "Pompe de circulation eau chaude"),
     pump("P-401", "Pompe eau glacée"),
     pump("P-402", "Pompe de transfert vers stockage"),
+    pump("P-901", "Pompe d'aller NEP"),
   ].forEach((p) => (pumps[p.id] = p));
 
   const sensors: Record<string, Sensor> = {};
@@ -115,12 +112,6 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     sensor("FT-101", "Débit réception", 0, "L/h"),
     sensor("LT-101", "Niveau tank de réception", 0, "%", null, 95),
     sensor("TT-101", "Température lait citerne", batches[0].raw.temp, "°C", null, 10),
-    sensor("AT-201", "pH (SEN0161)", 7.0, "pH"),
-    sensor("AT-202", "Conductivité brute (DFR0300)", 0.05, "mS/cm"),
-    sensor("AT-202C", "Conductivité normalisée 25 °C", 0.06, "mS/cm"),
-    sensor("AT-203", "Turbidité (SEN0189)", 4.2, "V"),
-    sensor("TT-201", "Température (DS18B20)", 20, "°C"),
-    sensor("LT-205", "Niveau cuve de quarantaine", 0, "%", null, 95),
     sensor("LT-301", "Niveau bac de lancement", 55, "%"),
     sensor("FT-301", "Débit alimentation", 0, "L/h", null, null),
     sensor("PI-301", "Pression refoulement", 0.2, "bar", null, 4.5),
@@ -133,6 +124,8 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     sensor("TT-305", "Sortie section refroidissement E-301", 20, "°C"),
     sensor("TT-401", "Température tank tampon TK-401", 4, "°C", null, rules.maxStorageTemp),
     sensor("LT-401", "Niveau tank tampon TK-401", 0, "%", null, 95),
+    sensor("TT-901", "Température retour NEP", 20, "°C"),
+    sensor("AT-901", "Conductivité NEP (concentration)", 0.3, "mS/cm"),
     sensor("TT-402", "Eau glacée", 2, "°C"),
     sensor("LT-501", "Niveau T-501", 0, "%", null, 95),
     sensor("TT-501", "Température T-501", 4, "°C", null, rules.maxStorageTemp),
@@ -150,10 +143,12 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
   const tanks: Record<string, Tank> = {};
   [
     tank("TK-101", "Tank de réception", "reception", 5000, "V-102", "V-103"),
-    tank("TK-205", "Cuve de quarantaine", "quarantine", 4000, "V-204", null),
     tank("TK-301", "Bac de lancement", "balance", 400, "V-203", "V-301", 220, 5),
     tank("TK-310", "Bâche d'expansion eau chaude", "hotwater", 300, null, null, 240, rules.hwSetpoint),
     tank("TK-401", "Tank tampon lait pasteurisé", "buffer", 5000, "V-305", "V-401"),
+    tank("TK-901", "Cuve NEP eau", "cip", 2000, null, null, 1600, 20),
+    tank("TK-902", "Cuve NEP soude", "cip", 2000, null, null, 1500, 75),
+    tank("TK-903", "Cuve NEP acide", "cip", 2000, null, null, 1400, 65),
     tank("T-501", "Cuve de stockage T-501", "storage", 10000, "V-511", "V-512"),
     tank("T-502", "Cuve de stockage T-502", "storage", 10000, "V-521", "V-522"),
     tank("T-503", "Cuve de stockage T-503", "storage", 10000, "V-531", "V-532"),
@@ -205,6 +200,8 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     eventSeq: 0,
     lastSample: -1,
     fault: "none",
+    line: "propre",
+    cip: { active: false, phase: 0, phaseTime: 0, temp: 20, cond: 0.3, cycles: 0, lastEnd: null },
   };
   log(s, "info", `Scénario chargé : ${sc.name}. Toutes les valeurs sont simulées.`);
   return s;
@@ -301,7 +298,12 @@ function nextBatch(s: SimState) {
 
 // ───────────────────────────── Étapes ─────────────────────────────
 
-function stageReception(s: SimState, dt: number) {
+/**
+ * Étape 1 : arrivée du camion et décision MilkScan AI.
+ * L'analyse est réalisée par l'application MilkScan AI (hors jumeau) ; l'opérateur reporte la décision
+ * avec les boutons « lait ACCEPTÉ » / « lait refusé ». Aucun lait n'entre dans l'usine sans acceptation.
+ */
+function stageArrival(s: SimState, dt: number) {
   const b = batchOf(s);
   const p = s.proc;
   if (p.sub === "") {
@@ -312,13 +314,58 @@ function stageReception(s: SimState, dt: number) {
     p.phaseTime += dt;
     s.phys.truckOffset = clamp(1 - p.phaseTime / 3, 0, 1);
     if (p.phaseTime >= 3) {
-      p.sub = "pump";
+      p.sub = "decision";
       b.arrivalTime = s.time;
-      s.tanks["TK-101"].batchId = b.id;
-      s.tanks["TK-101"].temp = b.raw.temp;
-      log(s, "info", `Camion à quai : ${b.id} — ${b.farm} — ${b.volumeInitial} L`, "TRK-101");
+      log(s, "info", `Camion à quai : ${b.id} — ${b.farm} — ${b.volumeInitial} L — en attente de la décision MilkScan AI`, "TRK-101");
     }
     return;
+  }
+  if (p.sub === "decision") {
+    if (!b.milkscan) {
+      p.status = "hold";
+      p.message = "En attente de la décision MilkScan AI (bouton « MilkScan AI : lait ACCEPTÉ »)";
+      return;
+    }
+    if (b.milkscan.decision === "ACCEPTÉ") {
+      p.progress = 1;
+      advance(s, "Lait accepté par MilkScan AI : dépotage vers le tank de réception");
+      return;
+    }
+    p.sub = "leave";
+    p.phaseTime = 0;
+    b.stages[0] = "blocked";
+    for (let i = 1; i < 7; i++) b.stages[i] = "blocked";
+    b.release = "REJETÉ";
+    b.releaseTime = s.time;
+    b.filling = "non applicable";
+    log(s, "alarm", `${b.id} REFUSÉ par MilkScan AI : le camion n'est pas dépoté et quitte le site`, "TRK-101");
+  }
+  if (p.sub === "leave") {
+    p.status = "blocked";
+    p.message = `${b.id} refusé : le camion repart sans dépotage`;
+    p.phaseTime += dt;
+    s.phys.truckOffset = clamp(p.phaseTime / 3, 0, 1);
+    if (p.phaseTime >= 3) nextBatch(s);
+  }
+}
+
+/** Enregistre la décision MilkScan AI pour le lot courant (bouton opérateur). */
+export function decideMilkscan(s: SimState, accept: boolean): boolean {
+  const b = batchOf(s);
+  if (!b || b.milkscan || s.proc.stage !== 0 || s.cip.active || s.emergency || s.finished) return false;
+  b.milkscan = { decision: accept ? "ACCEPTÉ" : "REFUSÉ", time: s.time };
+  log(s, accept ? "ok" : "alarm", `Décision MilkScan AI pour ${b.id} : lait ${accept ? "ACCEPTÉ — lancement de la production" : "REFUSÉ"}`, "TRK-101");
+  return true;
+}
+
+/** Étape 2 : dépotage du camion vers le tank de réception. */
+function stageUnloading(s: SimState, dt: number) {
+  const b = batchOf(s);
+  const p = s.proc;
+  if (p.sub === "") {
+    p.sub = "pump";
+    s.tanks["TK-101"].batchId = b.id;
+    s.tanks["TK-101"].temp = b.raw.temp;
   }
   setAuto(s, "V-101", true);
   setAuto(s, "V-102", true);
@@ -344,95 +391,10 @@ function stageReception(s: SimState, dt: number) {
     setAuto(s, "V-101", false);
     setAuto(s, "V-102", false);
     pumpAuto(s, "P-101", false);
-    log(s, "ok", `Réception terminée : ${b.volumeInitial} L dans TK-101`, "TK-101");
-    advance(s, "Prélèvement automatique vers la station MilkScan AI 1");
-  }
-}
-
-function stageScreening1(s: SimState, dt: number) {
-  const b = batchOf(s);
-  const p = s.proc;
-  if (p.sub === "") p.sub = "sample";
-  if (p.sub === "sample" || p.sub === "measure") {
-    setAuto(s, "SV-201", p.phaseTime < 5);
-    if (p.phaseTime < 5 && !s.valves["SV-201"].open) {
-      p.status = "stalled";
-      p.message = "Prélèvement impossible : SV-201 fermée";
-      return;
-    }
-    p.status = "normal";
-    p.phaseTime += dt;
-    s.phys.sampleLevel1 = clamp(p.phaseTime / 2, 0, 1);
-    p.progress = clamp(p.phaseTime / 6, 0, 1);
-    if (p.phaseTime >= 2) {
-      p.sub = "measure";
-      p.message = "Mesure pH / conductivité / turbidité / température (données simulées)";
-    } else p.message = "Prélèvement de l'échantillon (SV-201)";
-    if (p.phaseTime >= 6) {
-      const r = screenRaw(b.raw, s.rules, s.time);
-      b.screening1 = r;
-      setAuto(s, "SV-201", false);
-      const lvl = r.decision === "ACCEPTER" ? "ok" : r.decision === "EN_ATTENTE" ? "warn" : "alarm";
-      log(s, lvl, `Station 1 — ${b.id} : ${DECISION_LABEL[r.decision]}${r.reasons.length ? " (" + r.reasons.join(", ") + ")" : ""}`, "ST-201");
-      if (r.decision === "ACCEPTER") {
-        setAuto(s, "V-203", true);
-        advance(s, "Lot accepté : vanne de routage V-203 ouverte vers la pasteurisation");
-      } else if (r.decision === "EN_ATTENTE") {
-        p.sub = "hold";
-        b.stages[1] = "warning";
-      } else {
-        p.sub = "quarantine";
-        b.stages[1] = "blocked";
-        p.transferred = 0;
-      }
-    }
-    return;
-  }
-  if (p.sub === "hold") {
-    p.status = "hold";
-    p.message = "EN ATTENTE — vérification laboratoire requise. Transfert arrêté.";
-    return;
-  }
-  if (p.sub === "quarantine") {
-    setAuto(s, "V-103", true);
-    setAuto(s, "V-204", true);
-    setAuto(s, "V-203", false);
-    pumpAuto(s, "P-102", true);
-    const issues = closedNames(s, ["V-103", "V-204"], ["P-102"]);
-    if (s.valves["V-203"].open) issues.push("V-203 ouverte (route pasteurisation interdite)");
-    if (issues.length) {
-      s.phys.transferFlow = 0;
-      p.status = "stalled";
-      p.message = `Rejet — transfert quarantaine arrêté : ${issues.join(", ")}`;
-      return;
-    }
-    p.status = "normal";
-    p.message = "LOT REJETÉ — transfert vers la cuve de quarantaine TK-205";
-    s.phys.transferFlow = (RECEPTION_FLOW * s.pumps["P-102"].speed) / 100;
-    const dv = (s.phys.transferFlow / 3600) * COMP * dt;
-    const src = s.tanks["TK-101"];
-    const q = s.tanks["TK-205"];
-    const moved = Math.min(dv, src.volume);
-    src.volume -= moved;
-    q.volume += moved;
-    q.batchId = b.id;
-    q.temp = b.raw.temp;
-    q.lastUpdate = s.time;
-    p.progress = 1 - src.volume / b.volumeInitial;
-    if (src.volume <= 1e-6) {
-      src.batchId = null;
-      s.phys.transferFlow = 0;
-      setAuto(s, "V-103", false);
-      setAuto(s, "V-204", false);
-      pumpAuto(s, "P-102", false);
-      b.tankId = "TK-205";
-      b.release = "REJETÉ";
-      b.releaseTime = s.time;
-      b.filling = "non applicable";
-      for (let i = 2; i < 7; i++) b.stages[i] = "blocked";
-      log(s, "alarm", `${b.id} REJETÉ à la station 1 — ${b.volumeInitial} L en quarantaine (TK-205)`, "TK-205");
-      nextBatch(s);
-    }
+    setAuto(s, "V-203", true);
+    if (s.line === "propre") s.line = "en production";
+    log(s, "ok", `Dépotage terminé : ${b.volumeInitial} L dans TK-101`, "TK-101");
+    advance(s, "Transfert vers le pasteurisateur");
   }
 }
 
@@ -572,6 +534,7 @@ function stagePasteurization(s: SimState, dt: number) {
   if (rec.forwardVolume >= b.volumeInitial - 1e-6) {
     rec.status = "conforme";
     rec.endTime = s.time;
+    s.line = "à nettoyer";
     s.tanks["TK-101"].volume = 0;
     s.tanks["TK-101"].batchId = null;
     ph.feedFlow = 0;
@@ -755,7 +718,7 @@ function stageScreening2(s: SimState, dt: number) {
 export function releaseChecks(s: SimState, b: Batch) {
   const tk = b.tankId ? s.tanks[b.tankId] : null;
   return [
-    { label: "Dépistage lait cru (station 1)", ok: b.screening1?.decision === "ACCEPTER" || b.lab1 === "accepté" },
+    { label: "Lait cru accepté par MilkScan AI", ok: b.milkscan?.decision === "ACCEPTÉ" },
     { label: "Pasteurisation conforme (T° + chambrage)", ok: b.pasteurization.status === "conforme" },
     { label: "Refroidissement ≤ T max stockage", ok: b.cooling.status === "conforme" },
     { label: "Cuve dédiée, sans mélange de lots", ok: !!tk && tk.kind === "storage" && tk.batchId === b.id },
@@ -764,7 +727,7 @@ export function releaseChecks(s: SimState, b: Batch) {
 }
 
 export function finalStatus(s: SimState, b: Batch): Batch["release"] {
-  if (b.screening1?.decision === "REJETER" || b.lab1 === "rejeté") return "REJETÉ";
+  if (b.milkscan?.decision === "REFUSÉ") return "REJETÉ";
   if (b.lab2 === "non conforme" || (b.screening2?.decision === "NON_CONFORME" && b.lab2 !== "conforme")) return "REJETÉ";
   return releaseChecks(s, b).every((c) => c.ok) ? "LIBÉRÉ" : "EN_ATTENTE";
 }
@@ -818,21 +781,7 @@ function updateSensors(s: SimState) {
   setSensor(s, "FT-101", ph.receptionFlow > 0 ? ph.receptionFlow + jitter(t, 1, 120) : 0);
   setSensor(s, "LT-101", (s.tanks["TK-101"].volume / s.tanks["TK-101"].capacity) * 100);
   setSensor(s, "TT-101", (b?.raw.temp ?? 4) + jitter(t, 2, 0.05));
-  setSensor(s, "LT-205", (s.tanks["TK-205"].volume / s.tanks["TK-205"].capacity) * 100);
-
-  // Station 1
-  const st1Active = st === 1 && s.proc.sub !== "" && b;
-  const m1 = st1Active || (b?.screening1 && st >= 1);
-  const conv1 = st1Active ? clamp((s.proc.phaseTime - 2) / 3, 0, 1) : m1 ? 1 : 0;
   const raw = b?.raw ?? { ph: 7, ec25: 0, temp: 20, turbV: 4.2 };
-  const mix = (idle: number, v: number) => idle + (v - idle) * conv1;
-  const ec1 = fromEc25(raw.ec25, raw.temp, s.rules.alpha);
-  setSensor(s, "AT-201", mix(7.0, raw.ph) + jitter(t, 3, 0.01));
-  setSensor(s, "AT-202", mix(0.05, ec1) + jitter(t, 4, 0.01));
-  setSensor(s, "TT-201", mix(20, raw.temp) + jitter(t, 5, 0.04));
-  setSensor(s, "AT-202C", s.sensors["AT-202"].value / (1 + s.rules.alpha * (s.sensors["TT-201"].value - 25)));
-  setSensor(s, "AT-203", mix(4.2, raw.turbV) + jitter(t, 6, 0.01));
-
   // Pasteurisation
   setSensor(s, "LT-301", 55 + (ph.feedFlow > 0 ? jitter(t, 7, 3) : 0));
   setSensor(s, "FT-301", ph.feedFlow > 0 ? ph.feedFlow + jitter(t, 8, 25) : 0);
@@ -846,6 +795,8 @@ function updateSensors(s: SimState) {
   setSensor(s, "TT-305", ph.coolSectionOut);
   setSensor(s, "TT-401", ph.coolerOut);
   setSensor(s, "LT-401", (s.tanks["TK-401"].volume / s.tanks["TK-401"].capacity) * 100);
+  setSensor(s, "TT-901", s.cip.temp + (s.cip.active ? jitter(t, 21, 0.2) : 0));
+  setSensor(s, "AT-901", s.cip.cond + (s.cip.active ? jitter(t, 22, 0.3) : 0));
   setSensor(s, "TT-402", ph.iceWater);
   s.tanks["TK-310"].temp = ph.hwTemp;
   ["T-501", "T-502", "T-503"].forEach((id, i) => {
@@ -888,13 +839,21 @@ function sample(s: SimState) {
 // ───────────────────────────── Pas de simulation ─────────────────────────────
 
 export function tick(s: SimState, dt = DT, force = false) {
+  if (s.cip.active) {
+    if (s.emergency || (s.paused && !force)) return;
+    s.time = Math.round((s.time + dt) * 1000) / 1000;
+    cipTick(s, dt);
+    updateSensors(s);
+    sample(s);
+    return;
+  }
   if (!s.running || s.emergency || s.finished) return;
   if (s.paused && !force) return;
   s.time = Math.round((s.time + dt) * 1000) / 1000;
   // Remise à zéro des débits non concernés par l'étape courante
   const st = s.proc.stage;
-  if (st !== 0) s.phys.receptionFlow = 0;
-  if (st !== 2 && !(st === 1 && s.proc.sub === "quarantine")) s.phys.transferFlow = 0;
+  if (st !== 1) s.phys.receptionFlow = 0;
+  if (st !== 2) s.phys.transferFlow = 0;
   if (st !== 2) s.phys.feedFlow = 0;
   if (st !== 2) s.phys.pressure = 0.2;
   if (st < 2 || st > 4) {
@@ -908,13 +867,14 @@ export function tick(s: SimState, dt = DT, force = false) {
   if (s.valves["FDV-301"].moving > 0 && st !== 2) s.valves["FDV-301"].moving = Math.max(0, s.valves["FDV-301"].moving - dt);
   if (st !== 6) s.phys.gateOpen = Math.max(0, s.phys.gateOpen - dt / 1.5);
   if (st > 0 && s.phys.truckOffset > 0 && st < 7) s.phys.truckOffset = 0;
+  if (st === 0 && s.proc.sub === "decision") s.phys.truckOffset = 0;
 
   switch (st) {
     case 0:
-      stageReception(s, dt);
+      stageArrival(s, dt);
       break;
     case 1:
-      stageScreening1(s, dt);
+      stageUnloading(s, dt);
       break;
     case 2:
       stagePasteurization(s, dt);
@@ -940,6 +900,11 @@ export function tick(s: SimState, dt = DT, force = false) {
 // ───────────────────────────── Commandes ─────────────────────────────
 
 export function applySafeState(s: SimState) {
+  if (s.cip.active) {
+    s.cip.active = false;
+    s.line = "à nettoyer";
+    log(s, "alarm", "Nettoyage NEP interrompu par l'arrêt d'urgence : la ligne reste à nettoyer", "CIP-901");
+  }
   Object.values(s.pumps).forEach((p) => {
     p.running = false;
     p.mode = "auto";
@@ -966,4 +931,108 @@ export function stepToNextStage(s: SimState): string | null {
     if (i > 5 && ["hold", "blocked", "diverting", "stalled"].includes(s.proc.status)) return s.proc.message;
   }
   return "Délai maximal atteint";
+}
+
+// ───────────────────────────── Nettoyage en place (NEP / CIP) ─────────────────────────────
+
+export const CIP_PHASES = [
+  { label: "Pré-rinçage à l'eau", fluid: "water", dur: 6, temp: 45, cond: 0.4, tank: "TK-901" },
+  { label: "Lavage soude 1,5 % à 75 °C", fluid: "caustic", dur: 10, temp: 75, cond: 78, tank: "TK-902" },
+  { label: "Rinçage intermédiaire", fluid: "water", dur: 5, temp: 40, cond: 0.5, tank: "TK-901" },
+  { label: "Lavage acide 0,8 % à 65 °C", fluid: "acid", dur: 8, temp: 65, cond: 38, tank: "TK-903" },
+  { label: "Rinçage final à l'eau", fluid: "water", dur: 5, temp: 20, cond: 0.3, tank: "TK-901" },
+] as const;
+export const CIP_TOTAL = CIP_PHASES.reduce((a, p) => a + p.dur, 0);
+
+/** Le NEP n'est possible que lorsque la ligne de pasteurisation et le tank tampon sont vides. */
+export function cipBlockReason(s: SimState): string | null {
+  if (s.cip.active) return "Nettoyage déjà en cours";
+  if (s.emergency) return "Arrêt d'urgence actif";
+  if (!s.started || s.finished) return null;
+  const st = s.proc.stage;
+  if (st === 0 && s.proc.sub !== "leave") return null;
+  if (st >= 5) return null;
+  return "Du lait est présent dans la ligne (étapes 2 à 5) : attendre la fin du stockage";
+}
+
+export function startCip(s: SimState): string | null {
+  const why = cipBlockReason(s);
+  if (why) {
+    log(s, "warn", `Nettoyage refusé : ${why}`, "CIP-901");
+    return why;
+  }
+  s.cip.active = true;
+  s.cip.phase = 0;
+  s.cip.phaseTime = 0;
+  s.paused = false;
+  s.line = "nettoyage";
+  log(s, "info", `Nettoyage en place (NEP) démarré — ${CIP_PHASES.length} phases`, "CIP-901");
+  log(s, "info", `NEP phase 1 : ${CIP_PHASES[0].label}`, "CIP-901");
+  return null;
+}
+
+function cipTick(s: SimState, dt: number) {
+  const c = s.cip;
+  const ph = CIP_PHASES[c.phase];
+  ["P-901", "P-301"].forEach((x) => pumpAuto(s, x, true));
+  pumpAuto(s, "P-310", ph.temp > 50);
+  ["V-301", "V-305"].forEach((v) => setAuto(s, v, true));
+  const fcv = s.valves["FCV-301"];
+  if (fcv.mode === "auto") {
+    fcv.open = true;
+    fcv.opening = 100;
+  }
+  const tcv = s.valves["TCV-310"];
+  if (tcv.mode === "auto") {
+    tcv.open = ph.temp > 50;
+    tcv.opening = ph.temp > 50 ? 60 : 0;
+  }
+  // La vanne de dérivation est cyclée pour nettoyer ses deux sorties (AVANT et DÉRIVATION).
+  const fdv = s.valves["FDV-301"];
+  if (fdv.mode === "auto") {
+    const want = Math.floor(c.phaseTime / 2.5) % 2 === 0;
+    if (fdv.open !== want) {
+      fdv.open = want;
+      fdv.moving = 0.8;
+    }
+  }
+  if (fdv.moving > 0) fdv.moving = Math.max(0, fdv.moving - dt);
+  const issues = closedNames(s, ["V-301", "V-305"], ["P-901", "P-301"]);
+  if (issues.length) {
+    s.proc.message = `NEP arrêté : ${issues.join(", ")}`;
+    return;
+  }
+  c.phaseTime += dt;
+  c.temp = approach(c.temp, ph.temp, 1.5, dt);
+  c.cond = approach(c.cond, ph.cond, 1.0, dt);
+  // Les sondes de la ligne suivent la solution de nettoyage
+  const P = s.phys;
+  P.productHeatTemp = P.holdStartTemp = P.holdEndTemp = P.regenOut = P.pastRegenOut = P.coolSectionOut = c.temp;
+  P.holdingTime = 0;
+  P.feedFlow = 0;
+  P.compliant = false;
+  if (c.phaseTime >= ph.dur) {
+    log(s, "ok", `NEP : ${ph.label} terminé (${c.temp.toFixed(0)} °C, ${c.cond.toFixed(1)} mS/cm)`, "CIP-901");
+    c.phase += 1;
+    c.phaseTime = 0;
+    if (c.phase >= CIP_PHASES.length) {
+      c.active = false;
+      c.phase = 0;
+      c.cycles += 1;
+      c.lastEnd = s.time;
+      s.line = "propre";
+      ["P-901", "P-301", "P-310"].forEach((x) => pumpAuto(s, x, false));
+      ["V-301", "V-305"].forEach((v) => setAuto(s, v, false));
+      if (fcv.mode === "auto") fcv.opening = 0;
+      if (tcv.mode === "auto") tcv.opening = 0;
+      setAuto(s, "FDV-301", false);
+      log(s, "ok", "Nettoyage NEP terminé : ligne propre, prête pour la production", "CIP-901");
+    } else log(s, "info", `NEP phase ${c.phase + 1} : ${CIP_PHASES[c.phase].label}`, "CIP-901");
+  }
+}
+
+export function cipProgress(s: SimState) {
+  if (!s.cip.active) return s.line === "propre" && s.cip.cycles > 0 ? 1 : 0;
+  const done = CIP_PHASES.slice(0, s.cip.phase).reduce((a, p) => a + p.dur, 0) + s.cip.phaseTime;
+  return done / CIP_TOTAL;
 }

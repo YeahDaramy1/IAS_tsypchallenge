@@ -1,4 +1,5 @@
 // Implantation 3D (mètres, Y vers le haut) et réseau de tuyauteries.
+import { CIP_PHASES } from "./engine";
 import type { Fluid, SimState } from "./types";
 
 export type V3 = [number, number, number];
@@ -9,8 +10,13 @@ export const POS = {
   p101: [-40.5, 0, 6] as V3,
   tk101: [-35.5, 0, -1.5] as V3,
   p102: [-31.75, 0, -1.5] as V3,
-  station1: [-27, 0, 1.2] as V3,
-  tk205: [-24, 0, 8.2] as V3,
+  cipTanks: [
+    [-29, 0, -8],
+    [-27, 0, -8],
+    [-25, 0, -8],
+  ] as V3[],
+  p901: [-23.2, 0, -6.6] as V3,
+  cip901: [-27, 0, -4.6] as V3,
   tk301: [-19.5, 0, -1.5] as V3,
   p301: [-16.75, 0, -1.5] as V3,
   e301: [-6.5, 0, -1.9] as V3,
@@ -55,9 +61,6 @@ export const PIPES: PipeDef[] = [
   { id: "L-102", points: [[-35.5, 0.45, -1.5], [-32.6, 0.45, -1.5]], fluid: "raw", supports: false },
   { id: "L-103", points: [[-32.2, 1.0, -1.5], [-32.2, H, -1.5], [-24, H, -1.5]], fluid: "raw" },
   // Station 1 + routage
-  { id: "L-202", points: [[-28.6, H, -1.5], [-28.6, H, 0.6], [-28.6, 1.05, 0.6], [-28.6, 1.05, 1.2], [-27.66, 1.05, 1.2]], fluid: "raw", radius: 0.03, supports: false },
-  { id: "L-203", points: [[-27.34, 1.05, 1.2], [-27.15, 1.05, 1.2], [-27.15, 1.05, 1.62]], fluid: "raw", radius: 0.025, supports: false },
-  { id: "L-204", points: [[-24, H, -1.5], [-24, H, 6.75]], fluid: "rejected" },
   { id: "L-205", points: [[-24, H, -1.5], [-20.3, H, -1.5]], fluid: "raw" },
   // Pasteurisation HTST — produit
   { id: "L-301", points: [[-19.5, 0.4, -1.5], [-17.6, 0.45, -1.5]], fluid: "raw", supports: false },
@@ -106,6 +109,13 @@ export const PIPES: PipeDef[] = [
   // Tank tampon → stockage
   { id: "L-401", points: [[9.5, 0.45, -2.5], [11.15, 0.45, -2.5]], fluid: "cooled", supports: false },
   { id: "L-403", points: [[11.55, 1.0, -2.5], [11.55, H, -2.5], [13.2, H, -2.5], [13.2, H, -1.5], [15, H, -1.5]], fluid: "cooled" },
+  // Station NEP (nettoyage en place)
+  { id: "L-901", points: [[-29, 0.4, -8], [-29, 0.4, -6.6]], fluid: "water", radius: 0.06, supports: false },
+  { id: "L-905", points: [[-27, 0.4, -8], [-27, 0.4, -6.6]], fluid: "caustic", radius: 0.06, supports: false },
+  { id: "L-906", points: [[-25, 0.4, -8], [-25, 0.4, -6.6]], fluid: "acid", radius: 0.06, supports: false },
+  { id: "L-904", points: [[-29, 0.4, -6.6], [-24.05, 0.45, -6.6]], fluid: "water", radius: 0.07, supports: false },
+  { id: "L-902", points: [[-23.6, 1.0, -6.6], [-23.6, 3.3, -6.6], [-19.2, 3.3, -6.6], [-19.2, 3.3, -1.5], [-19.2, 2.5, -1.5]], fluid: "water", radius: 0.07, selectable: true, supports: false },
+  { id: "L-903", points: [[9.5, 0.3, -2.5], [6.8, 0.3, -2.5], [6.8, 0.3, -11], [-25, 0.3, -11], [-25, 0.3, -9.3], [-25, 1.4, -9.3], [-25, 1.4, -8.68]], fluid: "water", radius: 0.07, selectable: true, supports: false },
   // Stockage
   { id: "L-402", points: [[15, H, -1.5], [tx(2), H, -1.5]], fluid: "cooled", selectable: true },
   ...[0, 1, 2].map((i) => ({ id: `L-5${i + 1}1`, points: [[tx(i), H, -1.5], [tx(i), H, -4.75]] as V3[], fluid: "cooled" as Fluid, supports: false })),
@@ -125,26 +135,34 @@ export interface PipeState {
 export function pipeStates(s: SimState): Record<string, PipeState> {
   const ph = s.phys;
   const st = s.proc.stage;
-  const sub = s.proc.sub;
   const v = (id: string) => s.valves[id].open && s.valves[id].moving <= 0;
   const on = (id: string) => s.pumps[id].running;
   const forward = v("FDV-301");
   const b = s.batches[s.proc.batchIndex];
   const reception = ph.receptionFlow > 0;
-  const quarantine = st === 1 && sub === "quarantine" && ph.transferFlow > 0;
   const feed = st === 2 && ph.feedFlow > 0;
-  const s1Sample = st === 1 && (sub === "sample" || sub === "measure") && s.proc.phaseTime < 5 && s.valves["SV-201"].open && s.running;
-  const s2Sample = st === 5 && (sub === "sample" || sub === "measure") && s.proc.phaseTime < 5 && s.valves["SV-601"].open && s.running;
+  const s2Sample = st === 5 && (s.proc.sub === "sample" || s.proc.sub === "measure") && s.proc.phaseTime < 5 && s.valves["SV-601"].open && s.running;
   const r: Record<string, PipeState> = {};
   const set = (id: string, active: boolean, fluid?: Fluid) => (r[id] = { active: active && !s.emergency, fluid: fluid ?? PIPES.find((p) => p.id === id)!.fluid });
+  PIPES.forEach((p) => set(p.id, false));
+  if (s.cip.active) {
+    // Circuit NEP : cuve de la phase → pompe P-901 → bac de lancement → pasteurisateur → tank tampon → retour
+    const phase = CIP_PHASES[s.cip.phase];
+    const f = phase.fluid as Fluid;
+    const branch = { "TK-901": "L-901", "TK-902": "L-905", "TK-903": "L-906" }[phase.tank];
+    const flowing = on("P-901") && on("P-301");
+    [branch, "L-904", "L-902", "L-301", "L-302", "HT-301", "L-306", "L-305", "L-903"].forEach((id) => set(id, flowing, f));
+    set(forward ? "L-303" : "L-304", flowing, f);
+    const heat = on("P-310");
+    ["L-311", "L-312", "L-313", "L-314"].forEach((id) => set(id, heat));
+    ["L-315", "L-316", "L-317"].forEach((id) => set(id, heat && s.valves["TCV-310"].open));
+    return r;
+  }
   set("HSE-101", reception);
   set("L-100", reception);
   set("L-101", reception);
-  set("L-102", quarantine || (feed && ph.transferFlow > 0), quarantine ? "rejected" : "raw");
-  set("L-103", quarantine || (feed && ph.transferFlow > 0), quarantine ? "rejected" : "raw");
-  set("L-202", s1Sample);
-  set("L-203", s1Sample);
-  set("L-204", quarantine);
+  set("L-102", feed && ph.transferFlow > 0);
+  set("L-103", feed && ph.transferFlow > 0);
   set("L-205", feed && ph.transferFlow > 0);
   set("L-301", feed);
   set("L-302", feed);
@@ -187,6 +205,8 @@ export const FLUID_COLORS: Record<Fluid, string> = {
   water: "#2f7bff",
   hotwater: "#ff4d1a",
   rejected: "#ff2d2d",
+  caustic: "#b26bff",
+  acid: "#e8e04a",
 };
 
 export const FLUID_LABELS: Record<Fluid, string> = {
@@ -199,4 +219,6 @@ export const FLUID_LABELS: Record<Fluid, string> = {
   water: "Eau glacée",
   hotwater: "Eau chaude (fluide chauffant)",
   rejected: "Lait rejeté / dérivé",
+  caustic: "Soude (NEP)",
+  acid: "Acide (NEP)",
 };

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { DEFAULT_RULES } from "./rules";
-import { applySafeState, batchOf, createInitialState, finalStatus, log, stepToNextStage, STORAGE_TANKS, tick, DT } from "./engine";
+import { applySafeState, batchOf, createInitialState, decideMilkscan, finalStatus, log, startCip, stepToNextStage, STORAGE_TANKS, tick, DT } from "./engine";
 import type { RulesConfig, SimState } from "./types";
 
 export type BottomTab = "events" | "telemetry" | "dashboard" | "trace";
@@ -40,7 +40,8 @@ interface Store {
   setPumpSpeed: (id: string, speed: number) => void;
   setSensorAlarm: (id: string, low: number | null, high: number | null) => void;
   setTargetTank: (batchId: string, tankId: string) => void;
-  labDecision1: (accept: boolean) => void;
+  milkscanDecision: (accept: boolean) => void;
+  startCleaning: () => void;
   labDecision2: (batchId: string, conforme: boolean) => void;
   leaveOnHold: () => void;
   clearFault: () => void;
@@ -94,13 +95,13 @@ export const useSim = create<Store>((set, get) => {
       }),
     pause: () =>
       mutate((s) => {
-        if (!s.running || s.paused) return;
+        if ((!s.running && !s.cip.active) || s.paused) return;
         s.paused = true;
         log(s, "info", "Pause — animations et transitions figées");
       }),
     resume: () =>
       mutate((s) => {
-        if (!s.running || !s.paused || s.emergency) return;
+        if ((!s.running && !s.cip.active) || !s.paused || s.emergency) return;
         s.paused = false;
         log(s, "info", "Reprise");
       }),
@@ -144,7 +145,8 @@ export const useSim = create<Store>((set, get) => {
       })),
     advanceRealTime: () => {
       const { sim, ui } = get();
-      if (!sim.running || sim.paused || sim.emergency || sim.finished) return;
+      if (sim.paused || sim.emergency) return;
+      if (!sim.cip.active && (!sim.running || sim.finished)) return;
       mutate((s) => {
         for (let i = 0; i < ui.speed; i++) tick(s, DT);
       });
@@ -217,26 +219,25 @@ export const useSim = create<Store>((set, get) => {
         b.targetTank = tankId;
         log(s, "info", `Cuve de destination de ${batchId} : ${tankId}`, tankId);
       }),
-    labDecision1: (accept) =>
+    milkscanDecision: (accept) =>
       mutate((s) => {
-        const b = batchOf(s);
-        if (s.proc.stage !== 1 || s.proc.sub !== "hold") return;
-        b.lab1 = accept ? "accepté" : "rejeté";
-        log(s, accept ? "ok" : "alarm", `Résultat laboratoire (simulé) station 1 : ${accept ? "accepté" : "rejeté"}`, "ST-201");
-        if (accept) {
-          b.stages[1] = "done";
-          s.valves["V-203"].open = true;
-          s.proc.stage = 2;
-          s.proc.phaseTime = 0;
-          s.proc.sub = "";
-          s.proc.status = "normal";
-          s.proc.progress = 0;
-          b.stages[2] = "active";
-          log(s, "info", `${b.id} → Pasteurisation`);
-        } else {
-          b.stages[1] = "blocked";
-          s.proc.sub = "quarantine";
+        if (s.cip.active) {
+          log(s, "warn", "Nettoyage NEP en cours : décision MilkScan AI différée");
+          return;
         }
+        if (!decideMilkscan(s, accept)) return;
+        if (s.line === "à nettoyer") log(s, "warn", "Attention : la ligne n'a pas été nettoyée depuis la dernière production");
+        if (!s.started) {
+          s.started = true;
+          s.running = true;
+          s.paused = false;
+          s.proc.status = "normal";
+          log(s, "info", "Démarrage de la production");
+        } else if (s.paused) s.paused = false;
+      }),
+    startCleaning: () =>
+      mutate((s) => {
+        startCip(s);
       }),
     labDecision2: (batchId, conforme) =>
       mutate((s) => {

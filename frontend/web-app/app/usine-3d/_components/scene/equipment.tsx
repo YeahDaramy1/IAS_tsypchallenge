@@ -6,12 +6,13 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { finalStatus, releaseChecks } from "../../_lib/engine";
+import { CIP_PHASES, cipProgress, finalStatus, releaseChecks } from "../../_lib/engine";
 import { POS, type V3 } from "../../_lib/layout";
 import { clock } from "../../_lib/scenarios";
 import { useSim } from "../../_lib/store";
 import type { SimState } from "../../_lib/types";
 import { FloorText, LIGHT, M, Selectable, Tag, isPaused, useCanvasTexture } from "./core";
+import { Tank } from "./parts";
 
 const damp = THREE.MathUtils.damp;
 
@@ -42,7 +43,7 @@ export function Truck() {
   const b = useSim((s) => s.sim.batches[s.sim.proc.batchIndex]);
   const remaining = useSim((s) => {
     const bb = s.sim.batches[s.sim.proc.batchIndex];
-    return s.sim.proc.stage === 0 ? Math.round(bb.volumeInitial - s.sim.proc.transferred) : 0;
+    return s.sim.proc.stage === 1 ? Math.round(bb.volumeInitial - s.sim.proc.transferred) : 0;
   });
   const side = useCanvasTexture(1024, 256, (ctx, w, h) => {
     ctx.fillStyle = "#e9edf1";
@@ -129,6 +130,9 @@ export function Truck() {
           <div>
             Arrivée {b.arrivalTime !== null ? clock(b.arrivalTime) : "—"} · {(remaining || b.volumeInitial).toLocaleString("fr-FR")} L
           </div>
+          <div className={b.milkscan ? (b.milkscan.decision === "ACCEPTÉ" ? "text-emerald-300" : "text-red-300") : "text-amber-300"}>
+            MilkScan AI : {b.milkscan ? (b.milkscan.decision === "ACCEPTÉ" ? "lait ACCEPTÉ ✓" : "lait REFUSÉ ✕") : "décision en attente…"}
+          </div>
         </div>
       </Tag>
     </group>
@@ -159,9 +163,8 @@ function stationState(s: SimState, n: 1 | 2): StationState {
   const stIdx = n === 1 ? 1 : 5;
   if (!b) return "VEILLE";
   if (s.proc.stage === stIdx && (s.proc.sub === "sample" || s.proc.sub === "measure")) return "MESURE";
-  const r = n === 1 ? b.screening1 : b.screening2;
+  const r = n === 2 ? b.screening2 : null;
   if (!r || s.proc.stage < stIdx) return "VEILLE";
-  if (n === 1 && b.lab1) return b.lab1 === "accepté" ? "ACCEPTER" : "REJETER";
   if (n === 2 && b.lab2) return b.lab2 === "conforme" ? "CONFORME" : "NON_CONFORME";
   return r.decision;
 }
@@ -564,6 +567,67 @@ export function DiversionValve() {
   );
 }
 
+// ───────────── Station NEP ─────────────
+export function CipStation() {
+  const screen = useLiveScreen(512, 320, (ctx, s, w, h) => {
+    const c = s.cip;
+    ctx.fillStyle = "#0e0a1c";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#c4a1ff";
+    ctx.font = "700 26px system-ui";
+    ctx.fillText("Station NEP — nettoyage en place", 16, 34);
+    ctx.font = "600 20px system-ui";
+    CIP_PHASES.forEach((ph, i) => {
+      const done = c.active ? i < c.phase : s.line === "propre" && c.cycles > 0;
+      const cur = c.active && i === c.phase;
+      ctx.fillStyle = cur ? "#fde047" : done ? "#4ade80" : "#64748b";
+      ctx.fillText(`${done ? "✔" : cur ? "▶" : "○"} ${ph.label}`, 16, 74 + i * 30);
+    });
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 19px ui-monospace, monospace";
+    ctx.fillText(`T ${c.temp.toFixed(1)} °C   CE ${c.cond.toFixed(1)} mS/cm`, 16, 240);
+    const prog = cipProgress(s);
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(16, 258, w - 32, 20);
+    ctx.fillStyle = "#b26bff";
+    ctx.fillRect(16, 258, (w - 32) * prog, 20);
+    ctx.fillStyle = s.line === "propre" ? "#4ade80" : s.line === "nettoyage" ? "#fde047" : "#f87171";
+    ctx.font = "800 20px system-ui";
+    ctx.fillText(`Ligne : ${s.line.toUpperCase()}`, 16, 306);
+    void h;
+  });
+  const colors = ["#2f7bff", "#b26bff", "#e8e04a"];
+  return (
+    <group>
+      {POS.cipTanks.map((p, i) => (
+        <group key={i}>
+          <Tank id={`TK-90${i + 1}`} position={p} radius={0.7} height={2.2} legH={0.6} accent={colors[i]} />
+        </group>
+      ))}
+      <Selectable id="CIP-901" position={POS.cip901}>
+        <mesh position={[0, 0.1, 0]} material={M.steelDark}>
+          <boxGeometry args={[1.5, 0.2, 0.55]} />
+        </mesh>
+        <mesh position={[0, 1.15, 0]} material={M.brushed} castShadow>
+          <boxGeometry args={[1.5, 1.9, 0.5]} />
+        </mesh>
+        <mesh position={[0, 1.5, 0.252]}>
+          <planeGeometry args={[1.0, 0.625]} />
+          <meshBasicMaterial map={screen} toneMapped={false} />
+        </mesh>
+        <mesh position={[-0.55, 1.0, 0.26]} rotation={[Math.PI / 2, 0, 0]} material={LIGHT.green}>
+          <cylinderGeometry args={[0.035, 0.035, 0.03, 14]} />
+        </mesh>
+        <Tag position={[0, 2.45, 0]}>CIP-901 Station NEP</Tag>
+      </Selectable>
+      {/* réchauffeur tubulaire NEP sur l'aller */}
+      <mesh position={[-21.4, 3.3, -6.6]} rotation={[0, 0, Math.PI / 2]} material={M.insulation} castShadow raycast={() => null}>
+        <cylinderGeometry args={[0.2, 0.2, 1.2, 16]} />
+      </mesh>
+    </group>
+  );
+}
+
 // ───────────── Skid du pasteurisateur ─────────────
 export function PasteurizerSkid() {
   const x0 = -20.6;
@@ -881,18 +945,19 @@ export function Gate() {
 }
 
 // ───────────── Bâtiment / sol ─────────────
-export const ZONES: { stage: number; x0: number; x1: number; label: string; color: string }[] = [
-  { stage: 0, x0: -60, x1: -30.5, label: "1 · RÉCEPTION", color: "#3b82f6" },
-  { stage: 1, x0: -30.5, x1: -21.5, label: "2 · MILKSCAN 1", color: "#06b6d4" },
-  { stage: 2, x0: -21.5, x1: 5.5, label: "3 · PASTEURISATION", color: "#f97316" },
-  { stage: 3, x0: 5.5, x1: 15.5, label: "4 · REFROIDISSEMENT", color: "#38bdf8" },
-  { stage: 4, x0: 15.5, x1: 34.5, label: "5 · STOCKAGE", color: "#a78bfa" },
-  { stage: 5, x0: 34.5, x1: 41.5, label: "6 · MILKSCAN 2", color: "#06b6d4" },
-  { stage: 6, x0: 41.5, x1: 52, label: "7 · LIBÉRATION", color: "#22c55e" },
+export const ZONES: { stages: number[]; cip?: boolean; x0: number; x1: number; label: string; color: string }[] = [
+  { stages: [0, 1], x0: -60, x1: -30.5, label: "1-2 · RÉCEPTION", color: "#3b82f6" },
+  { stages: [], cip: true, x0: -30.5, x1: -21.5, label: "NEP · NETTOYAGE", color: "#b26bff" },
+  { stages: [2], x0: -21.5, x1: 5.5, label: "3 · PASTEURISATION", color: "#f97316" },
+  { stages: [3], x0: 5.5, x1: 15.5, label: "4 · REFROIDISSEMENT", color: "#38bdf8" },
+  { stages: [4], x0: 15.5, x1: 34.5, label: "5 · STOCKAGE", color: "#a78bfa" },
+  { stages: [5], x0: 34.5, x1: 41.5, label: "6 · MILKSCAN AI", color: "#06b6d4" },
+  { stages: [6], x0: 41.5, x1: 52, label: "7 · LIBÉRATION", color: "#22c55e" },
 ];
 
 export function Building() {
   const current = useSim((s) => s.sim.proc.stage);
+  const cipActive = useSim((s) => s.sim.cip.active);
   const floorRef = useRef<THREE.Mesh>(null);
   return (
     <group>
@@ -911,10 +976,10 @@ export function Building() {
         </mesh>
       ))}
       {ZONES.map((z) => {
-        const active = z.stage === current;
+        const active = z.cip ? cipActive : !cipActive && z.stages.includes(current);
         const w = z.x1 - z.x0;
         return (
-          <group key={z.stage}>
+          <group key={z.label}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(z.x0 + z.x1) / 2, 0.008, -0.25]} receiveShadow raycast={() => null}>
               <planeGeometry args={[w - 0.4, 26]} />
               <meshStandardMaterial color={z.color} transparent opacity={active ? 0.16 : 0.06} roughness={0.9} depthWrite={false} />

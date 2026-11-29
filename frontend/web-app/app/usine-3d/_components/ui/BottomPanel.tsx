@@ -145,7 +145,7 @@ function Dashboard() {
   const pasteurized = sim.batches.filter((b) => b.pasteurization.status !== "non commencée");
   const compliant = pasteurized.filter((b) => b.pasteurization.status === "conforme").length;
   const diversions = sim.batches.reduce((a, b) => a + b.pasteurization.diversions, 0);
-  const tankData = [...STORAGE_TANKS, "TK-205"].map((id) => ({ id, pct: Math.round((sim.tanks[id].volume / sim.tanks[id].capacity) * 100), batch: sim.tanks[id].batchId ?? "vide" }));
+  const tankData = [...STORAGE_TANKS, "TK-401"].map((id) => ({ id, pct: Math.round((sim.tanks[id].volume / sim.tanks[id].capacity) * 100), batch: sim.tanks[id].batchId ?? "vide" }));
   const volData = sim.batches.map((b) => ({ id: b.id, volume: b.volumeInitial, fill: statusColor(b), status: releaseLabel(b.release) }));
   return (
     <div className="grid h-full grid-cols-[12rem_minmax(0,1fr)_11rem_11rem] gap-2 p-2">
@@ -163,7 +163,7 @@ function Dashboard() {
         <table className="w-full whitespace-nowrap text-left text-[11px]">
           <thead className="sticky top-0 bg-slate-900 text-slate-400">
             <tr>
-              {["Lot", "Ferme", "Vol. (L)", "Station 1", "Pasteurisation", "Cuve", "Station 2", "Statut", "Libération"].map((h) => (
+              {["Lot", "Ferme", "Vol. (L)", "MilkScan AI", "Pasteurisation", "Cuve", "Station 2", "Statut", "Libération"].map((h) => (
                 <th key={h} className="px-2 py-1 font-semibold">
                   {h}
                 </th>
@@ -181,7 +181,7 @@ function Dashboard() {
                 <td className="px-2 py-1 font-mono text-sky-200">{b.id}</td>
                 <td className="px-2 py-1 text-slate-300">{b.farm}</td>
                 <td className="px-2 py-1 font-mono">{b.volumeInitial}</td>
-                <td className="px-2 py-1">{b.screening1 ? DECISION_LABEL[b.screening1.decision].split(" ")[0] + (b.lab1 ? `→${b.lab1}` : "") : "—"}</td>
+                <td className="px-2 py-1">{b.milkscan ? b.milkscan.decision : "—"}</td>
                 <td className="px-2 py-1">
                   {b.pasteurization.status}
                   {b.pasteurization.diversions ? ` (${b.pasteurization.diversions} dériv.)` : ""}
@@ -208,7 +208,7 @@ function Dashboard() {
               <Tooltip {...tip} formatter={(v, _n, p) => [`${v} % (${(p.payload as { batch: string }).batch})`, "Occupation"]} />
               <Bar dataKey="pct" isAnimationActive={false}>
                 {tankData.map((t) => (
-                  <Cell key={t.id} fill={t.id === "TK-205" ? "#ef4444" : "#a78bfa"} />
+                  <Cell key={t.id} fill={t.id === "TK-401" ? "#38bdf8" : "#a78bfa"} />
                 ))}
               </Bar>
             </BarChart>
@@ -263,19 +263,17 @@ function Trace() {
 
 function TraceRecord({ sim, b }: { sim: SimState; b: Batch }) {
   const p = b.pasteurization;
-  const s1 = b.screening1;
   const s2 = b.screening2;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-4 gap-2 overflow-y-auto text-xs">
       <div className="rounded border border-slate-800 p-2">
-        <div className="mb-1 font-semibold text-slate-400">1–2 · Origine & dépistage lait cru</div>
+        <div className="mb-1 font-semibold text-slate-400">1–2 · Origine & décision MilkScan AI</div>
         <KV k="Ferme" v={b.farm} />
         <KV k="Fournisseur" v={b.supplier} />
         <KV k="Arrivée" v={b.arrivalTime !== null ? clock(b.arrivalTime) : "—"} />
         <KV k="Volume" v={`${b.volumeInitial} L`} />
-        <KV k="pH / CE25 / T" v={s1 ? `${s1.ph.toFixed(2)} / ${s1.ec25.toFixed(2)} / ${s1.temp.toFixed(1)}` : "—"} />
-        <KV k="Décision station 1" v={s1 ? DECISION_LABEL[s1.decision] : "—"} tone={s1?.decision === "ACCEPTER" ? "ok" : s1 ? "warn" : undefined} />
-        {b.lab1 && <KV k="Labo" v={b.lab1} />}
+        <KV k="Décision MilkScan AI" v={b.milkscan ? b.milkscan.decision : "—"} tone={b.milkscan ? (b.milkscan.decision === "ACCEPTÉ" ? "ok" : "alarm") : undefined} />
+        <KV k="Heure décision" v={b.milkscan ? clock(b.milkscan.time) : "—"} />
       </div>
       <div className="rounded border border-slate-800 p-2">
         <div className="mb-1 font-semibold text-slate-400">3–4 · Pasteurisation & refroidissement</div>

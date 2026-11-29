@@ -1,15 +1,20 @@
 // Vérification headless et déterministe du moteur de simulation (5 scénarios + règles de sûreté).
 // Exécution : npm run test:usine3d
 import assert from "node:assert/strict";
-import { createInitialState, tick, DT, stepToNextStage } from "./engine";
+import { createInitialState, decideMilkscan, startCip, tick, DT, stepToNextStage, CIP_TOTAL } from "./engine";
 import type { SimState } from "./types";
 
+/** Simule l'opérateur : il reporte la décision MilkScan AI dès que le camion est à quai. */
+const autoDecide = (s: SimState) => {
+  if (s.proc.stage === 0 && s.proc.sub === "decision") decideMilkscan(s, s.scenarioId !== 2);
+};
 function run(id: number, hook: (s: SimState) => void = () => {}, maxSteps = 20000) {
   const s = createInitialState(id);
   s.started = true;
   s.running = true;
   for (let i = 0; i < maxSteps && !s.finished; i++) {
     tick(s, DT);
+    autoDecide(s);
     hook(s);
   }
   return s;
@@ -29,13 +34,35 @@ ok("Scénario 1 : lot normal → LIBÉRÉ");
 assert.deepEqual(JSON.stringify(run(1)), JSON.stringify(s));
 ok("Déterminisme");
 
-// 2. Lait cru anormal → quarantaine
+// 2. Lait refusé par MilkScan AI → camion non dépoté
 s = run(2);
-assert.equal(s.batches[0].screening1?.decision, "REJETER");
+assert.equal(s.batches[0].milkscan?.decision, "REFUSÉ");
 assert.equal(s.batches[0].release, "REJETÉ");
-assert.ok(Math.abs(s.tanks["TK-205"].volume - 2600) < 1e-6);
+assert.equal(s.tanks["TK-101"].volume, 0);
 assert.equal(s.batches[0].pasteurization.status, "non commencée");
-ok("Scénario 2 : rejet station 1 → quarantaine, jamais pasteurisé");
+ok("Scénario 2 : refus MilkScan AI → aucun dépotage, jamais pasteurisé");
+
+// Sans décision MilkScan AI, rien n'entre dans l'usine
+s = createInitialState(1);
+s.started = s.running = true;
+for (let i = 0; i < 2000; i++) tick(s, DT);
+assert.equal(s.proc.stage, 0);
+assert.equal(s.proc.status, "hold");
+assert.equal(s.tanks["TK-101"].volume, 0);
+ok("Attente de la décision MilkScan AI (aucun dépotage sans acceptation)");
+
+// Nettoyage NEP : refusé pendant la production, accepté ligne vide, ligne propre à la fin
+s = run(1);
+assert.equal(s.line, "à nettoyer");
+assert.equal(startCip(s), null);
+for (let i = 0; i < (CIP_TOTAL + 5) / DT; i++) tick(s, DT);
+assert.equal(s.cip.active, false);
+assert.equal(s.line, "propre");
+assert.equal(s.cip.cycles, 1);
+s = run(1, () => {}, 300);
+assert.equal(s.proc.stage, 2);
+assert.notEqual(startCip(s), null);
+ok("Nettoyage NEP : interdit ligne pleine, cycle complet → ligne propre");
 
 // 3. Échec de pasteurisation : sans correction, le lait ne passe jamais en avant
 s = run(3, () => {}, 6000);
@@ -98,9 +125,10 @@ s.started = s.running = s.paused = true;
 const stages: number[] = [];
 while (!s.finished && stages.length < 10) {
   stepToNextStage(s);
+  autoDecide(s);
   stages.push(s.proc.stage);
 }
-assert.deepEqual(stages, [1, 2, 3, 4, 5, 6, 6]);
+assert.deepEqual(stages, [0, 1, 2, 3, 4, 5, 6, 6]);
 ok("Étape suivante (pas à pas)");
 
 // Pause : aucune progression

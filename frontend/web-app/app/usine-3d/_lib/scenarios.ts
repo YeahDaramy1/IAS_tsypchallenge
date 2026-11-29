@@ -25,15 +25,15 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 1,
     name: "1 · Lot normal complet",
-    description: "Un lot conforme traverse les 7 étapes jusqu'à la libération.",
+    description: "Appuyez sur « MilkScan AI : lait ACCEPTÉ » : le lot traverse les 7 étapes jusqu'à la libération.",
     batches: [
       { id: "LOT-001", farm: "Ferme El Amel (Béja)", supplier: "Coopérative Laitière du Nord", volume: 3000, raw: NORMAL_RAW, post: NORMAL_POST, targetTank: "T-501" },
     ],
   },
   {
     id: 2,
-    name: "2 · Lait cru anormal → rejet station 1",
-    description: "Les indicateurs pH / conductivité sont hors plages : le lot est dirigé vers la cuve de quarantaine.",
+    name: "2 · Lait refusé par MilkScan AI",
+    description: "MilkScan AI signale un lait anormal : appuyez sur « Lait refusé » — le camion repart sans être dépoté.",
     batches: [
       {
         id: "LOT-001",
@@ -75,8 +75,8 @@ export const SCENARIOS: Scenario[] = [
 ];
 
 export const STAGES = [
-  { id: "reception", short: "Réception", name: "Réception du lait cru", preset: "reception" },
-  { id: "screening1", short: "MilkScan 1", name: "Station MilkScan AI 1 — dépistage lait cru", preset: "station1" },
+  { id: "reception", short: "Arrivée & MilkScan AI", name: "Arrivée du camion — décision MilkScan AI", preset: "reception" },
+  { id: "unloading", short: "Dépotage", name: "Dépotage vers le tank de réception", preset: "reception" },
   { id: "pasteurization", short: "Pasteurisation", name: "Pasteurisation HTST (régénération, chauffage, chambreur)", preset: "pasteurisateur" },
   { id: "cooling", short: "Refroidissement", name: "Refroidissement post-pasteurisation (eau glacée, tank tampon)", preset: "refroidissement" },
   { id: "storage", short: "Stockage", name: "Stockage en cuves", preset: "stockage" },

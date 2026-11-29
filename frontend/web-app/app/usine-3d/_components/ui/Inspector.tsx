@@ -8,6 +8,7 @@ import { DECISION_LABEL, NOMINAL_FEED_FLOW, holdingTimeFor } from "../../_lib/ru
 import { STAGES, clock } from "../../_lib/scenarios";
 import { useSim } from "../../_lib/store";
 import type { Sensor, SimState } from "../../_lib/types";
+import { CleaningButton, MilkScanButtons } from "./ActionButtons";
 import { Badge, Btn, KV, Section, SimulatedNote, fmt, releaseLabel, releaseTone } from "./common";
 
 export function Inspector() {
@@ -75,6 +76,11 @@ export function Inspector() {
       {info.station && <StationPanel n={info.station} />}
       {["E-301", "E-310", "TK-310", "HT-301", "CP-301", "TCV-310"].includes(info.id) && <PasteurPanel />}
       {info.id === "TRK-101" && <TruckPanel />}
+      {(info.id === "CIP-901" || info.id === "P-901" || info.id.startsWith("TK-90") || info.id.startsWith("L-90")) && (
+        <Section title="Nettoyage en place (NEP)">
+          <CleaningButton big />
+        </Section>
+      )}
       {(info.id === "REL-701" || info.id === "GATE-701") && <ReleasePanel />}
       {info.sensors && info.sensors.length > 0 && <SensorsPanel ids={info.sensors} />}
       {info.valves && info.valves.length > 0 && !info.valve && (
@@ -238,7 +244,7 @@ function TankPanel({ id }: { id: string }) {
           <KV k="Ferme" v={b.farm} />
           <KV k="Volume initial" v={`${b.volumeInitial} L`} />
           <KV k="Remplissage" v={b.filling} />
-          <KV k="Dépistage station 1" v={b.screening1 ? DECISION_LABEL[b.screening1.decision] + (b.lab1 ? ` → labo : ${b.lab1}` : "") : "—"} />
+          <KV k="Décision MilkScan AI" v={b.milkscan ? b.milkscan.decision : "—"} />
           <KV k="Pasteurisation" v={b.pasteurization.status} tone={b.pasteurization.status === "conforme" ? "ok" : undefined} />
           <KV k="Vérification station 2" v={b.screening2 ? DECISION_LABEL[b.screening2.decision] + (b.lab2 ? ` → labo : ${b.lab2}` : "") : "—"} />
           <KV k="Statut" v={releaseLabel(b.release)} tone={releaseTone(b.release)} />
@@ -270,7 +276,7 @@ function StationPanel({ n }: { n: 1 | 2 }) {
   const sim = useSim((s) => s.sim);
   const a = useSim();
   const b = sim.batches[sim.proc.batchIndex];
-  const r = n === 1 ? b.screening1 : b.screening2;
+  const r = b.screening2;
   const R = sim.rules;
   const hold = sim.proc.stage === (n === 1 ? 1 : 5) && sim.proc.sub === "hold";
   const tone = (l: string) => (l === "habituel" ? "ok" : l === "à surveiller" ? "warn" : "alarm");
@@ -283,14 +289,13 @@ function StationPanel({ n }: { n: 1 | 2 }) {
       </p>
       {r ? (
         <>
-          <KV k="Décision" v={DECISION_LABEL[r.decision]} tone={r.decision === "ACCEPTER" || r.decision === "CONFORME" ? "ok" : r.decision === "REJETER" || r.decision === "NON_CONFORME" ? "alarm" : "warn"} />
+          <KV k="Décision" v={DECISION_LABEL[r.decision]} tone={r.decision === "CONFORME" ? "ok" : r.decision === "NON_CONFORME" ? "alarm" : "warn"} />
           <KV k="pH" v={`${r.ph.toFixed(2)} · ${r.levels.ph}`} tone={tone(r.levels.ph)} />
           <KV k="CE brute" v={`${r.ec.toFixed(2)} mS/cm`} />
           <KV k="CE 25 °C" v={`${r.ec25.toFixed(2)} mS/cm · ${r.levels.ec25}`} tone={tone(r.levels.ec25)} />
           <KV k="Température" v={`${r.temp.toFixed(1)} °C · ${r.levels.temp}`} tone={tone(r.levels.temp)} />
           <KV k="Turbidité (indicatif)" v={`${r.turbV.toFixed(2)} V`} />
           <KV k="Heure" v={clock(r.time)} />
-          {n === 1 && b.lab1 && <KV k="Laboratoire" v={b.lab1} />}
           {n === 2 && b.lab2 && <KV k="Laboratoire" v={b.lab2} />}
         </>
       ) : (
@@ -298,18 +303,11 @@ function StationPanel({ n }: { n: 1 | 2 }) {
       )}
       {hold && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {n === 1 ? (
-            <>
-              <Btn tone="ok" onClick={() => a.labDecision1(true)}>Labo : accepter</Btn>
-              <Btn tone="danger" onClick={() => a.labDecision1(false)}>Labo : rejeter</Btn>
-            </>
-          ) : (
             <>
               <Btn tone="ok" onClick={() => a.labDecision2(b.id, true)}>Labo : conforme</Btn>
               <Btn tone="danger" onClick={() => a.labDecision2(b.id, false)}>Labo : non conforme</Btn>
               <Btn onClick={a.leaveOnHold}>Laisser en attente</Btn>
             </>
-          )}
         </div>
       )}
       <div className="mt-2 rounded border border-slate-800 bg-slate-900/60 p-2 text-[11px] text-slate-300">
@@ -383,6 +381,10 @@ function TruckPanel() {
       <KV k="Heure d'arrivée" v={b.arrivalTime !== null ? clock(b.arrivalTime) : "en route"} />
       <KV k="Volume déclaré" v={`${b.volumeInitial.toLocaleString("fr-FR")} L`} />
       <KV k="Température citerne" v={fmt(b.raw.temp, 1, "°C")} />
+      <KV k="Décision MilkScan AI" v={b.milkscan ? `${b.milkscan.decision} (${clock(b.milkscan.time)})` : "en attente"} tone={b.milkscan ? (b.milkscan.decision === "ACCEPTÉ" ? "ok" : "alarm") : "warn"} />
+      <div className="mt-2">
+        <MilkScanButtons />
+      </div>
     </Section>
   );
 }
@@ -482,7 +484,7 @@ function Overview({ sim }: { sim: SimState }) {
       </Section>
       <Section title="Équipements clés">
         <div className="flex flex-col gap-1">
-          {["TRK-101", "TK-101", "ST-201", "E-301", "HT-301", "FDV-301", "CP-301", "TK-401", "T-501", "T-502", "T-503", "ST-601", "REL-701"].map((id) => (
+          {["TRK-101", "TK-101", "CIP-901", "E-301", "HT-301", "FDV-301", "CP-301", "TK-401", "T-501", "T-502", "T-503", "ST-601", "REL-701"].map((id) => (
             <button key={id} type="button" onClick={() => a.focusObject(id)} className="flex items-center justify-between rounded px-1.5 py-1 text-left text-xs hover:bg-slate-800">
               <span>
                 <span className="font-mono text-sky-300">{id}</span> <span className="text-slate-300">{CATALOG[id].name}</span>

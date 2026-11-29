@@ -3,7 +3,7 @@
 
 export type StageId =
   | "reception"
-  | "screening1"
+  | "unloading"
   | "pasteurization"
   | "cooling"
   | "storage"
@@ -12,7 +12,7 @@ export type StageId =
 
 export type StageStatus = "pending" | "active" | "done" | "blocked" | "warning";
 
-export type Fluid = "raw" | "preheated" | "hot" | "pasteurized" | "cooled" | "water" | "hotwater" | "steam" | "rejected";
+export type Fluid = "raw" | "preheated" | "hot" | "pasteurized" | "cooled" | "water" | "hotwater" | "steam" | "rejected" | "caustic" | "acid";
 
 export type Level = "habituel" | "à surveiller" | "anormal";
 
@@ -72,8 +72,8 @@ export interface Batch {
   targetTank: string | null;
   tankId: string | null;
   filling: "en attente" | "en cours" | "rempli" | "non applicable";
-  screening1: ScreeningResult<Decision1> | null;
-  lab1: "accepté" | "rejeté" | null;
+  /** Décision reportée depuis l'application MilkScan AI (bouton opérateur) */
+  milkscan: { decision: "ACCEPTÉ" | "REFUSÉ"; time: number } | null;
   pasteurization: PasteurizationRecord;
   cooling: { status: "en attente" | "en cours" | "conforme" | "non conforme"; outletTemp: number | null; time: number | null };
   screening2: ScreeningResult<Decision2> | null;
@@ -117,7 +117,7 @@ export interface Sensor {
 export interface Tank {
   id: string;
   name: string;
-  kind: "reception" | "quarantine" | "balance" | "storage" | "hotwater" | "buffer";
+  kind: "reception" | "quarantine" | "balance" | "storage" | "hotwater" | "buffer" | "cip";
   capacity: number;
   volume: number;
   temp: number;
@@ -226,4 +226,17 @@ export interface SimState {
   eventSeq: number;
   lastSample: number;
   fault: "none" | "active" | "cleared";
+  /** État hygiénique de la ligne de pasteurisation */
+  line: "propre" | "en production" | "à nettoyer" | "nettoyage";
+  cip: CipState;
+}
+
+export interface CipState {
+  active: boolean;
+  phase: number;
+  phaseTime: number;
+  temp: number;
+  cond: number;
+  cycles: number;
+  lastEnd: number | null;
 }

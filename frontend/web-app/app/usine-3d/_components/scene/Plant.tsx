@@ -3,7 +3,7 @@
 import { POS, PIPES } from "../../_lib/layout";
 import { useSim } from "../../_lib/store";
 import { M, Tag } from "./core";
-import { Chiller, ControlPanel, Coupling, DiversionValve, Gate, MilkScanStation, PasteurizerSkid, ReleaseStation, SteamTrap, Truck } from "./equipment";
+import { Chiller, CipStation, ControlPanel, Coupling, DiversionValve, Gate, MilkScanStation, PasteurizerSkid, ReleaseStation, SteamTrap, Truck } from "./equipment";
 import { FlowMeter, Gauge, PlateHX, Probe, Pump, Tank, ValveBF } from "./parts";
 import { FlowPipe } from "./FlowPipe";
 
@@ -62,12 +62,10 @@ export function Plant() {
       <ValveBF id="V-103" position={[-34.0, 0.45, -1.5]} />
       <Pump id="P-102" position={POS.p102} rotY={Math.PI} />
 
-      {/* 2. Station MilkScan 1 + routage */}
-      <MilkScanStation n={1} position={POS.station1} />
-      <ValveBF id="SV-201" position={[-28.6, 1.6, -0.6]} axis="z" r={0.04} />
+      {/* Route vers la pasteurisation + station NEP */}
       <ValveBF id="V-203" position={[-22.2, 1.6, -1.5]} />
-      <ValveBF id="V-204" position={[-24, 1.6, 3.5]} axis="z" />
-      <Tank id="TK-205" position={POS.tk205} radius={1.5} height={3.5} legH={0.9} accent="#dc2626" />
+      <CipStation />
+      <Pump id="P-901" position={POS.p901} rotY={Math.PI} color={M.paintGreen} />
 
       {/* 3. Pasteurisation — skid HTST */}
       <PasteurizerSkid />

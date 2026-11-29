@@ -31,7 +31,7 @@ Production :
 npm run build && npm start   # http://localhost:3000/usine-3d
 ```
 
-Contrôle automatique du moteur de simulation (5 scénarios + règles de sûreté, sans navigateur) :
+Contrôle automatique du moteur de simulation (5 scénarios, décision MilkScan, NEP et règles de sûreté, sans navigateur) :
 
 ```bash
 npm run test:usine3d
@@ -78,15 +78,18 @@ app/usine-3d/
 
 | # | Étape | Équipements (ID) |
 |---|-------|------------------|
-| 1 | Réception du lait cru | TRK-101 camion, HSE-101 flexible, CNX-101 raccord, V-101, P-101, FT-101, L-101, V-102, TK-101 |
-| 2 | Station MilkScan AI 1 (dépistage lait cru) | ST-201, ESP-201 (ESP32), AT-201 pH SEN0161, AT-202 CE DFR0300, AT-203 turbidité SEN0189, TT-201 DS18B20, CH-201, HMI-201, LS-201, SV-201, V-203 / V-204, TK-205 quarantaine |
+| 1 | Arrivée du camion + **décision MilkScan AI** | TRK-101 camion à quai — attente du bouton « MilkScan AI : lait ACCEPTÉ » (ou « lait refusé » → le camion repart sans dépotage) |
+| 2 | Dépotage | HSE-101 flexible, CNX-101 raccord, V-101, P-101, FT-101, L-101, V-102, TK-101, V-103, P-102, V-203 |
+| NEP | Station de nettoyage en place | CIP-901 armoire, TK-901 eau, TK-902 soude, TK-903 acide, P-901, L-902 aller, L-903 retour |
 | 3 | Pasteurisation (skid HTST) | TK-301 bac de lancement à niveau constant, V-301, P-301, FT-301 + **FCV-301** régulation de débit, PI-301, **E-301 pasteurisateur à plaques 3 sections** (régénération / chauffage / refroidissement, 2 cadres de connexion), TT-306, HT-301 chambreur à pente montante, TT-302/TT-303, **FDV-301 vanne de dérivation 3 voies**, L-304 retour, TT-304, TT-305, V-305, **groupe eau chaude** (E-310 réchauffeur vapeur/eau, TCV-310 vanne vapeur, purgeur, TK-310 bâche d'expansion, P-310, TT-310), **CP-301 armoire avec IHM et enregistreur** |
 | 4 | Refroidissement post-pasteurisation | CH-401 groupe d'eau glacée, P-401, TT-402, **TK-401 tank tampon à double enveloppe**, TT-401, V-401, P-402 pompe de transfert |
 | 5 | Stockage | L-402 collecteur, T-501/T-502/T-503, V-5x1 (entrées), V-5x2 (sorties) |
 | 6 | Station MilkScan AI 2 (vérification post-procédé) | SV-601, L-601, ST-601, ESP-601, AT-601…TT-601, CH-601, HMI-601, LS-601 |
 | 7 | Libération | REL-701 poste de libération, GATE-701 barrière du quai |
 
-Trois contrôles distincts sont clairement séparés dans l'interface : **dépistage lait cru** (station 1),
+La **station MilkScan AI 1 a été retirée de l'usine** : l'analyse du lait cru est faite par l'application
+MilkScan AI et l'opérateur reporte sa décision avec un bouton. Trois contrôles distincts restent séparés :
+**décision MilkScan AI sur le lait cru** (à l'arrivée du camion),
 **vérification de pasteurisation** (TT-303 + temps de chambrage → FDV-301) et **vérification post-procédé**
 (station 2, qui ne remplace jamais l'analyse microbiologique).
 
@@ -96,7 +99,6 @@ Trois contrôles distincts sont clairement séparés dans l'interface : **dépis
 - Conductivité normalisée : `EC25 = EC / (1 + 0,02·(T − 25))` ; habituel 4,0–5,5 mS/cm ; à surveiller 3,5–6,5.
 - Température réception : habituelle ≤ 8 °C ; à surveiller ≤ 10 °C. Post-procédé : ≤ 6 °C / ≤ 8 °C.
 - Turbidité (SEN0189) : affichée, **indicative**, non utilisée dans la décision.
-- Décision station 1 : un paramètre anormal → **REJETER** ; à surveiller → **EN ATTENTE (vérification labo)** ; sinon **ACCEPTER**.
 - Décision station 2 : **CONFORME** / **VÉRIFICATION LABO REQUISE** (lot EN ATTENTE) / **NON CONFORME**.
 
 ### Pasteurisation (profil illustratif HTST 72 °C / 15 s)
@@ -125,6 +127,16 @@ lait cru 4 °C → bac de lancement → pompe → débitmètre + vanne de régul
 - Passage AVANT manuel refusé (interlock) si non conforme ; dérivation manuelle toujours possible.
 
 ## Interactions implémentées
+
+- **Bouton « MilkScan AI : lait ACCEPTÉ — lancer la production »** (sur la scène 3D et dans la barre latérale) :
+  reporte la décision de l'application MilkScan AI et lance la production (démarre la simulation si besoin) ;
+  le camion attend à quai tant qu'aucune décision n'est donnée. Bouton secondaire « lait refusé ».
+- **Bouton « Nettoyage NEP de la ligne »** : cycle simulé pré-rinçage → soude 1,5 % à 75 °C → rinçage →
+  acide 0,8 % à 65 °C → rinçage final, avec circulation visible (bleu eau, violet soude, jaune acide) dans le
+  pasteurisateur, FDV-301 cyclée sur ses deux sorties, température / conductivité de retour, progression et
+  état de la ligne (propre / en production / à nettoyer / nettoyage). Refusé tant que du lait est dans la ligne.
+- **Plein écran** de la vue 3D (bouton en haut à droite de la scène, Échap pour quitter) avec les commandes
+  essentielles en surimpression ; repli « plein fenêtre » si le navigateur refuse l'API plein écran.
 
 - **Pilotage** : DÉMARRER, PAUSE, REPRENDRE, ÉTAPE SUIVANTE (avance jusqu'au changement d'étape, s'arrête sur
   attente / blocage / dérivation), RÉINITIALISER, ARRÊT D'URGENCE (pompes arrêtées, vannes fermées, dérivation forcée)
@@ -157,8 +169,8 @@ lait cru 4 °C → bac de lancement → pompe → débitmètre + vanne de régul
 
 1. **Lot normal complet** — LOT-001 accepté, démarrage en dérivation puis passage AVANT (73 °C / 15,6 s),
    régénération ≈ 63 °C, sortie eau glacée ≈ 6,5 °C, tank tampon refroidi à ≈ 3,6 °C, stocké en T-501, CONFORME en station 2 → **LIBÉRÉ**.
-2. **Lait cru anormal** — pH 6,28, EC25 6,95 → **REJETER** ; V-204 ouverte, 2 600 L transférés en quarantaine
-   TK-205 (flux rouge) ; étapes 3–7 en rouge ; jamais pasteurisé.
+2. **Lait refusé par MilkScan AI** — bouton « lait refusé » : le camion repart sans être dépoté, lot **REJETÉ**,
+   aucun lait n'entre dans l'usine.
 3. **Échec de pasteurisation** — défaut d'alimentation vapeur (l'eau chaude chute) à 35 % du lot : T chambreur 68,8 °C < 72 °C →
    **DÉRIVATION** ; le passage AVANT manuel est refusé ; après « Acquitter / réparer le défaut », retour AVANT,
    lot terminé et **LIBÉRÉ** avec 1 dérivation tracée.

@@ -7,6 +7,7 @@ import { STORAGE_TANKS } from "../../_lib/engine";
 import { SCENARIOS, STAGES, clock } from "../../_lib/scenarios";
 import { useSim } from "../../_lib/store";
 import type { SimState } from "../../_lib/types";
+import { CleaningButton, MilkScanButtons } from "./ActionButtons";
 import { Badge, Btn, KV, Section, fmt, stageTone } from "./common";
 
 export function statusInfo(s: SimState): { label: string; tone: "ok" | "warn" | "alarm" | "info" | "default" } {
@@ -77,7 +78,7 @@ export function TopBar() {
   );
 }
 
-const STAGE_MACHINE = ["P-101 · TK-101", "ST-201 (MilkScan 1)", "E-301 · HT-301 · FDV-301", "TK-401 · CH-401", "", "ST-601 (MilkScan 2)", "REL-701"];
+const STAGE_MACHINE = ["TRK-101 (camion à quai)", "P-101 · TK-101", "E-301 · HT-301 · FDV-301", "TK-401 · CH-401", "", "ST-601 (MilkScan 2)", "REL-701"];
 
 export function Sidebar() {
   const sim = useSim((s) => s.sim);
@@ -86,8 +87,8 @@ export function Sidebar() {
   const st = sim.proc.stage;
   const ph = sim.phys;
   const temp =
-    st === 0 ? sim.sensors["TT-101"].value : st === 1 ? sim.sensors["TT-201"].value : st === 2 ? ph.holdEndTemp : st === 3 ? ph.coolerOut : st === 4 ? ph.coolerOut : st === 5 ? sim.sensors["TT-601"].value : b.tankId ? sim.tanks[b.tankId].temp : null;
-  const flow = st === 0 ? ph.receptionFlow : st === 1 ? ph.transferFlow : st === 2 ? ph.feedFlow : st === 4 ? ph.storageFlow : 0;
+    st <= 1 ? sim.sensors["TT-101"].value : st === 2 ? ph.holdEndTemp : st === 3 ? ph.coolerOut : st === 4 ? ph.coolerOut : st === 5 ? sim.sensors["TT-601"].value : b.tankId ? sim.tanks[b.tankId].temp : null;
+  const flow = st === 1 ? ph.receptionFlow : st === 2 ? ph.feedFlow : st === 4 ? ph.storageFlow : 0;
   const status = statusInfo(sim);
   const msgTone = sim.emergency || sim.proc.status === "blocked" || sim.proc.status === "diverting" ? "text-red-300" : sim.proc.status === "stalled" || sim.proc.status === "hold" ? "text-amber-300" : "text-slate-200";
   const canRun = !sim.emergency && !sim.finished;
@@ -148,6 +149,13 @@ export function Sidebar() {
         <KV k="Débit" v={`${Math.round(flow).toLocaleString("fr-FR")} L/h`} />
       </Section>
 
+      <Section title="Décision MilkScan AI & nettoyage">
+        <div className="space-y-2.5">
+          <MilkScanButtons />
+          <CleaningButton />
+        </div>
+      </Section>
+
       <PendingActions />
 
       <Section title="Étapes du procédé">
@@ -201,16 +209,6 @@ function PendingActions() {
   const b = sim.batches[sim.proc.batchIndex];
   const st = sim.proc.stage;
   const items: React.ReactNode[] = [];
-  if (st === 1 && sim.proc.sub === "hold")
-    items.push(
-      <div key="l1" className="space-y-1.5">
-        <p className="text-xs text-amber-200">Station 1 : {b.id} EN ATTENTE — saisir le résultat du laboratoire (simulé).</p>
-        <div className="flex gap-1.5">
-          <Btn tone="ok" onClick={() => a.labDecision1(true)}>Labo : accepter</Btn>
-          <Btn tone="danger" onClick={() => a.labDecision1(false)}>Labo : rejeter</Btn>
-        </div>
-      </div>,
-    );
   if (st === 5 && sim.proc.sub === "hold")
     items.push(
       <div key="l2" className="space-y-1.5">
