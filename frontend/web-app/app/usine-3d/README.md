@@ -1,0 +1,174 @@
+# MilkScan AI — Jumeau numérique 3D de l'usine laitière
+
+Route : **`/usine-3d`** de l'application `frontend/web-app` (Next.js 16 + Tailwind 4).
+
+Simulation **pédagogique et interactive** d'une ligne industrielle de traitement du lait, destinée à la
+démonstration devant le jury. **Toutes les valeurs sont simulées.** Ce n'est ni un automate (API) certifié,
+ni un pasteurisateur homologué, ni un système de sécurité. Les capteurs (pH, conductivité, turbidité,
+température) **n'établissent pas la sécurité microbiologique** : seule l'analyse de laboratoire le peut.
+
+> Aucun modèle GOOD/BAD validé n'existe pour les mesures du prototype (le classifieur entraîné sur données
+> publiques s'est révélé non applicable). Le dépistage utilise donc une **règle de démonstration
+> configurable**, clairement étiquetée comme telle (bouton « Règles & profil »).
+
+## Pourquoi dans `frontend/web-app` ?
+
+L'intégration comme route Next.js (composants client chargés avec `dynamic(..., { ssr: false })`) évite une
+seconde application, réutilise Tailwind 4 et le même `npm run dev`. Aucune contrainte technique ne justifiait
+une application Vite séparée.
+
+## Installation et démarrage
+
+```bash
+cd frontend/web-app
+npm install
+npm run dev            # http://localhost:3000/usine-3d
+```
+
+Production :
+
+```bash
+npm run build && npm start   # http://localhost:3000/usine-3d
+```
+
+Contrôle automatique du moteur de simulation (5 scénarios + règles de sûreté, sans navigateur) :
+
+```bash
+npm run test:usine3d
+```
+
+Versions figées : `three 0.187.0`, `@react-three/fiber 9.8.2`, `@react-three/drei 10.7.9`, `zustand 5.1.0`,
+`recharts 3.11.3`, `lucide-react 1.84.0`, `tsx 4.20.6` (dev). Navigateur de bureau récent avec WebGL 2,
+écran ≥ 1280 px de large conseillé.
+
+## Arborescence
+
+```
+app/usine-3d/
+├── page.tsx                      # route serveur (métadonnées) → UsineLoader
+├── README.md
+├── _lib/                         # LOGIQUE (aucune dépendance 3D)
+│   ├── types.ts                  # Batch, Valve, Pump, Sensor, Tank, ProcessState, SimState…
+│   ├── rules.ts                  # règle de démonstration, EC25, temps de chambrage
+│   ├── scenarios.ts              # 5 scénarios, 7 étapes, horloge simulée
+│   ├── engine.ts                 # moteur déterministe (pas fixe 0,1 s), interlocks
+│   ├── engine.check.ts           # vérifications headless (npm run test:usine3d)
+│   ├── store.ts                  # store Zustand central (simulation + interface)
+│   ├── catalog.ts                # fiches équipements (ID, rôle, connexions) + vues caméra
+│   └── layout.ts                 # implantation 3D, réseau de tuyauteries, états des conduites
+└── _components/
+    ├── UsineLoader.tsx           # chargement client uniquement (WebGL)
+    ├── DigitalTwinApp.tsx        # mise en page SCADA + horloge de simulation
+    ├── scene/                    # VISUELS (lisent le store, ne contiennent pas de logique procédé)
+    │   ├── Scene.tsx             # Canvas, éclairage, ombres, caméra (CameraControls)
+    │   ├── Plant.tsx             # assemblage des 7 zones
+    │   ├── FlowPipe.tsx          # conduites transparentes + particules de flux, brides, supports
+    │   ├── parts.tsx             # vanne papillon, pompe centrifuge, débitmètre, manomètre, sonde, cuve, échangeur à plaques
+    │   ├── equipment.tsx         # camion, stations MilkScan, vanne de dérivation, utilités, libération, bâtiment
+    │   └── core.tsx              # matériaux, sélection, contour, étiquettes, textures canvas
+    └── ui/
+        ├── Controls.tsx          # barre supérieure + barre latérale (pilotage, état, étapes, vues)
+        ├── Inspector.tsx         # panneau d'inspection à droite
+        ├── BottomPanel.tsx       # journal, télémétrie, tableau de bord, traçabilité (Recharts)
+        ├── RulesDialog.tsx       # règle de démonstration & profil de pasteurisation
+        └── common.tsx
+```
+
+## Procédé modélisé (7 étapes)
+
+| # | Étape | Équipements (ID) |
+|---|-------|------------------|
+| 1 | Réception du lait cru | TRK-101 camion, HSE-101 flexible, CNX-101 raccord, V-101, P-101, FT-101, L-101, V-102, TK-101 |
+| 2 | Station MilkScan AI 1 (dépistage lait cru) | ST-201, ESP-201 (ESP32), AT-201 pH SEN0161, AT-202 CE DFR0300, AT-203 turbidité SEN0189, TT-201 DS18B20, CH-201, HMI-201, LS-201, SV-201, V-203 / V-204, TK-205 quarantaine |
+| 3 | Pasteurisation | TK-301 bac de lancement, V-301, P-301, FT-301, PI-301, E-301 échangeur à plaques (section chauffage + refroidissement), TK-310 + P-310 + TCV-310 + TT-310 eau chaude, HT-301 chambreur, TT-302/TT-303, **FDV-301 vanne de dérivation 3 voies**, L-304 retour, V-305, TT-304, P-320, CT-320, TT-305 |
+| 4 | Refroidissement post-pasteurisation | E-401, CH-401 eau glacée, P-401, TT-401, TT-402, V-401 |
+| 5 | Stockage | L-402 collecteur, T-501/T-502/T-503, V-5x1 (entrées), V-5x2 (sorties) |
+| 6 | Station MilkScan AI 2 (vérification post-procédé) | SV-601, L-601, ST-601, ESP-601, AT-601…TT-601, CH-601, HMI-601, LS-601 |
+| 7 | Libération | REL-701 poste de libération, GATE-701 barrière du quai |
+
+Trois contrôles distincts sont clairement séparés dans l'interface : **dépistage lait cru** (station 1),
+**vérification de pasteurisation** (TT-303 + temps de chambrage → FDV-301) et **vérification post-procédé**
+(station 2, qui ne remplace jamais l'analyse microbiologique).
+
+### Règle de démonstration (par défaut, modifiable)
+
+- pH : habituel 6,6–6,8 ; à surveiller 6,4–7,0 ; sinon anormal.
+- Conductivité normalisée : `EC25 = EC / (1 + 0,02·(T − 25))` ; habituel 4,0–5,5 mS/cm ; à surveiller 3,5–6,5.
+- Température réception : habituelle ≤ 8 °C ; à surveiller ≤ 10 °C. Post-procédé : ≤ 6 °C / ≤ 8 °C.
+- Turbidité (SEN0189) : affichée, **indicative**, non utilisée dans la décision.
+- Décision station 1 : un paramètre anormal → **REJETER** ; à surveiller → **EN ATTENTE (vérification labo)** ; sinon **ACCEPTER**.
+- Décision station 2 : **CONFORME** / **VÉRIFICATION LABO REQUISE** (lot EN ATTENTE) / **NON CONFORME**.
+
+### Pasteurisation (profil illustratif HTST 72 °C / 15 s)
+
+- Temps de chambrage = volume du chambreur (26 L) / débit. À 6 000 L/h → 15,6 s ; à 115 % de vitesse → 13,6 s (non conforme).
+- Conforme si T sortie chambreur ≥ T requise **et** temps de chambrage ≥ temps requis.
+- Non conforme → FDV-301 en **DÉRIVATION** : le lait retourne au bac de lancement, aucun volume ne passe vers
+  le refroidissement. Retour **AVANT** après 2 s de conditions conformes. Démarrage toujours en dérivation (préchauffage).
+- Passage AVANT manuel refusé (interlock) si non conforme ; dérivation manuelle toujours possible.
+
+## Interactions implémentées
+
+- **Pilotage** : DÉMARRER, PAUSE, REPRENDRE, ÉTAPE SUIVANTE (avance jusqu'au changement d'étape, s'arrête sur
+  attente / blocage / dérivation), RÉINITIALISER, ARRÊT D'URGENCE (pompes arrêtées, vannes fermées, dérivation forcée)
+  puis RÉARMER ; vitesse ×1/×2/×4/×8 ; sélection du scénario.
+- **Scène 3D** : clic sur n'importe quel équipement → contour de sélection, recentrage fluide de la caméra, fiche
+  d'inspection ; survol → contour clair ; Échap ou « RETOUR À LA VUE COMPLÈTE » ; rotation / zoom / panoramique
+  limités (pas de passage sous le sol, zone bornée) ; 9 vues prédéfinies (usine complète, réception, station
+  MilkScan 1, échangeur, vanne de dérivation, refroidissement, stockage, station MilkScan 2, libération).
+- **Panneau d'inspection** : nom, catégorie, description, rôle, état, connexions entrée/sortie (cliquables),
+  capteurs simulés avec **seuils d'alarme modifiables**, commandes :
+  vannes (ouvrir / fermer / mode auto), vanne de dérivation (AVANT / forcer DÉRIVATION / auto, schéma de principe,
+  conditions en temps réel), pompes (marche / arrêt / auto, vitesse 60–130 %, impact sur le temps de chambrage),
+  cuves (lot, volume, niveau, température, vannes d'entrée/sortie **surlignées en 3D**, dossier du lot,
+  « destination du lot », vidange + NEP simulé), stations (mesures, niveaux, règle, saisie du résultat labo),
+  échangeur (consigne eau chaude, acquittement du défaut, **circuits internes** visibles), camion (ferme,
+  fournisseur, heure d'arrivée, volume, lot), poste de libération (liste des exigences).
+- **Animations** : particules dans les conduites transparentes (blanc lait cru, orange lait chaud, bleu clair lait
+  refroidi, bleu eau, rouge-orangé eau chaude, rouge lait rejeté/dérivé), bagues vertes (actives) / grises
+  (inactives), rotation des pompes et ventilateurs, disques et indicateurs de vannes, tige et indicateur de la
+  vanne de dérivation, niveaux des cuves (tube de niveau + « Vue transparente »), arrivée du camion, colonnes
+  lumineuses, écrans des stations, barrière du quai. La pause fige animations et transitions.
+- **Tableau de bord** : lots libérés / rejetés / en attente, volume pasteurisé, conformité pasteurisation,
+  dérivations, occupation des cuves, volume par lot, tableau des lots (clic → cuve ciblée en 3D).
+- **Télémétrie** (Recharts) : températures (sortie chambreur vs requise, eau chaude, sortie refroidisseur), débits.
+- **Traçabilité** : par lot, ferme, dépistage, pasteurisation (T min / max, chambrage min, dérivations, début/fin),
+  refroidissement, cuve, vérification finale, libération, historique.
+- **Journal d'événements** filtrable ; clic sur un ID → équipement ciblé.
+
+## Scénarios de test (tous vérifiés dans le navigateur et par `npm run test:usine3d`)
+
+1. **Lot normal complet** — LOT-001 accepté, démarrage en dérivation puis passage AVANT (73 °C / 15,6 s),
+   refroidi à ≈ 3,6 °C, stocké en T-501, CONFORME en station 2 → **LIBÉRÉ**.
+2. **Lait cru anormal** — pH 6,28, EC25 6,95 → **REJETER** ; V-204 ouverte, 2 600 L transférés en quarantaine
+   TK-205 (flux rouge) ; étapes 3–7 en rouge ; jamais pasteurisé.
+3. **Échec de pasteurisation** — défaut d'eau chaude à 35 % du lot : T chambreur 68,8 °C < 72 °C →
+   **DÉRIVATION** ; le passage AVANT manuel est refusé ; après « Acquitter / réparer le défaut », retour AVANT,
+   lot terminé et **LIBÉRÉ** avec 1 dérivation tracée.
+4. **Vérification requise** — station 2 : pH 6,46 « à surveiller » → **VÉRIFICATION LABO REQUISE**, lot
+   **EN ATTENTE** dans T-501 (vidange refusée) ; « Labo : conforme » → LIBÉRÉ, « non conforme » → REJETÉ.
+5. **Plusieurs lots** — LOT-001/002/003 → T-501/T-502/T-503, tous LIBÉRÉS. Choisir une cuve déjà occupée
+   déclenche l'alarme **« Mélange de lots interdit »** et bloque le remplissage jusqu'au choix d'une autre cuve.
+
+Autres vérifications : arrêt manuel de P-101 → « Transfert arrêté » ; vitesse P-301 à 115 % → dérivation
+(chambrage 13,6 s) ; profil 75 °C / 20 s + P-301 à 75 % → 20,8 s → conforme ; arrêt d'urgence / réarmement ;
+réinitialisation complète.
+
+## Limites connues
+
+- Simulation pédagogique : modèles thermiques du premier ordre, régulation TCV illustrative, pas de
+  mécanique des fluides. Aucune valeur ne provient des capteurs réels (pas encore de connexion à l'ESP32 ni à
+  l'API `fastapi-ai` `/api/v1/sensors/...`).
+- **Échelle de temps compressée** pour les transferts de volume (×60) ; les temps de chambrage et
+  températures restent en valeurs de procédé. L'horloge affichée est simulée.
+- Les lots sont traités **séquentiellement** (un lot à la fois sur la ligne), pas en parallèle.
+- La caméra ne traverse pas le sol et reste dans une zone bornée, mais peut traverser un équipement lors d'un
+  zoom très rapproché.
+- Les étiquettes HTML ne sont pas masquées par les objets 3D (elles disparaissent automatiquement à distance) ;
+  le bouton « Étiquettes » permet de les masquer.
+- Une dérivation manuelle après la fin de la pasteurisation du lot n'a plus d'effet sur ce lot (le volume est
+  déjà en aval).
+- Les règles/profil modifiés sont conservés lors d'une réinitialisation (« Valeurs par défaut » pour revenir) ;
+  l'état n'est pas persisté après rechargement de la page.
+- Interface conçue pour écran de bureau (pas de mise en page mobile).
+- En développement uniquement, `window.__milkscan` expose le store pour les tests automatisés.

@@ -23,3 +23,9 @@ cd fastapi-ai && python3 -m venv venv && venv/bin/pip install -r requirements.tx
 ```
 
 Health checks: `GET http://localhost:3001/` and `GET http://localhost:8000/health`.
+
+## Jumeau numérique 3D (démonstration)
+
+Route `http://localhost:3000/usine-3d` de la web app : simulation interactive de la ligne (réception, MilkScan AI 1,
+pasteurisation avec vanne de dérivation, refroidissement, stockage, MilkScan AI 2, libération). Valeurs simulées,
+règle de démonstration configurable. Documentation : [`frontend/web-app/app/usine-3d/README.md`](frontend/web-app/app/usine-3d/README.md).
