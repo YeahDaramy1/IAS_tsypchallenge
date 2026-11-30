@@ -51,11 +51,17 @@ Le tableau de bord est disponible sur `http://localhost:3000/dashboard`.
 Le rôle est mocké par `hooks/useCurrentRole.ts` (`admin` par défaut). Pour tester une autre visibilité, dans la console du navigateur :
 
 ```js
-localStorage.setItem("ias.currentRole", "operateur");
+localStorage.setItem("ias.currentRole", "controle_qualite");
 location.reload();
 ```
 
-Rôles acceptés : `admin`, `technicien`, `operateur`, `responsable`. Pour revenir au défaut : `localStorage.removeItem("ias.currentRole")`. Le rôle actif est affiché dans le pied de la sidebar. Le thème peut être forcé avec `localStorage.setItem("ias.theme", "dark" | "light")`.
+Rôles acceptés : `admin`, `controle_qualite`, `technicien`. Pour revenir au défaut : `localStorage.removeItem("ias.currentRole")`. Le rôle actif est affiché dans le pied de la sidebar. Le thème peut être forcé avec `localStorage.setItem("ias.theme", "dark" | "light")`.
+
+Répartition actuelle, définie dans `components/navigation/navConfig.ts` :
+
+- `admin` : tout, y compris la Configuration.
+- `controle_qualite` : Tableau de bord, Analyse du lait, Production & Traçabilité, Événements.
+- `technicien` : Tableau de bord, Consommables & Interventions, Opérations, Investigation, Historiques & Rapports, Événements.
 
 ### Ajouter un élément de navigation
 

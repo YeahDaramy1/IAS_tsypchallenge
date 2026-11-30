@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-30
+
+### Changed
+- Rôles limités à `admin`, `controle_qualite` et `technicien` dans `navConfig.ts` et `useCurrentRole.ts`.
+- `controle_qualite` voit Tableau de bord, Analyse du lait, Production & Traçabilité et Événements.
+- `technicien` voit Tableau de bord, Consommables & Interventions, Opérations, Investigation, Historiques & Rapports et Événements.
+- Configuration conservée exclusivement pour `admin`.
+- Libellé Événements précisé : liste, filtres et déclaration manuelle d’événements.
+
+### Removed
+- Rôles `operateur` et `responsable` retirés de la configuration et de la documentation.
+
+### Not changed
+- Aucune page ni fonctionnalité ajoutée ; la structure de la sidebar admin reste identique.
+
 ## 2026-11-29
 
 ### Added

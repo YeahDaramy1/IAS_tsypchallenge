@@ -5,7 +5,8 @@
 ## À court terme
 - Remplacer le rôle mocké par la session/auth réelle et transformer les règles de lecture seule en permissions serveur.
 - Remplacer les pages placeholder par les écrans métier listés, sans ajouter de KPI hors périmètre.
-- Implémenter sur `/evenements` la liste, les filtres et la création manuelle d’événements.
+- Implémenter sur `/evenements` la liste, les filtres et la déclaration manuelle d’événements.
+- Clarifier les libellés métier exacts pour la traçabilité : les éléments existants sont « Réception matières premières », « Lots de production » et « Lots de produits finis ».
 - Brancher `ProvenanceBadge` sur la source réelle de chaque donnée affichée (jamais de mélange visuel entre réel et simulé).
 
 ## À moyen terme

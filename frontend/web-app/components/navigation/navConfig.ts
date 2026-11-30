@@ -1,20 +1,20 @@
 import type { IconName } from "@/components/ui/Icon";
 
-export const ROLES = ["admin", "technicien", "operateur", "responsable"] as const;
+export const ROLES = ["admin", "controle_qualite", "technicien"] as const;
 
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "Administrateur",
+  controle_qualite: "Contrôle qualité",
   technicien: "Technicien",
-  operateur: "Opérateur",
-  responsable: "Responsable",
 };
 
 export const ALL_ROLES: readonly Role[] = ROLES;
 const ADMIN_ONLY: readonly Role[] = ["admin"];
-const PRODUCTION_ROLES: readonly Role[] = ["admin", "technicien", "operateur", "responsable"];
-const TECHNICAL_ROLES: readonly Role[] = ["admin", "technicien", "responsable"];
+const PRODUCTION_ROLES: readonly Role[] = ["admin", "controle_qualite"];
+const TECHNICAL_ROLES: readonly Role[] = ["admin", "technicien"];
+const QUALITY_ROLES: readonly Role[] = ["admin", "controle_qualite"];
 
 type NavBase = {
   label: string;
@@ -48,31 +48,30 @@ const config = [
     label: "Production & Traçabilité",
     icon: "cuves",
     allowedRoles: PRODUCTION_ROLES,
-    readOnlyRoles: ["technicien", "operateur"],
     children: [
       {
         label: "Réception matières premières",
         icon: "reception",
         path: "/production/reception",
-        allowedRoles: ALL_ROLES,
+        allowedRoles: PRODUCTION_ROLES,
       },
       {
         label: "Cuves et transferts",
         icon: "cuves",
         path: "/production/cuves",
-        allowedRoles: ALL_ROLES,
+        allowedRoles: PRODUCTION_ROLES,
       },
       {
         label: "Lots de production",
         icon: "lots",
         path: "/production/lots",
-        allowedRoles: ALL_ROLES,
+        allowedRoles: PRODUCTION_ROLES,
       },
       {
         label: "Lots de produits finis",
         icon: "produitsFinis",
         path: "/production/produits-finis",
-        allowedRoles: ALL_ROLES,
+        allowedRoles: PRODUCTION_ROLES,
       },
     ],
   },
@@ -81,13 +80,12 @@ const config = [
     icon: "evenements",
     path: "/evenements",
     allowedRoles: ALL_ROLES,
-    hint: "Liste, filtres et création manuelle d’événements.",
+    hint: "Liste, filtres et déclaration manuelle d’événements.",
   },
   {
     label: "Consommables & Interventions",
     icon: "consommables",
     allowedRoles: TECHNICAL_ROLES,
-    readOnlyRoles: ["responsable"],
     children: [
       {
         label: "Consommables",
@@ -118,26 +116,25 @@ const config = [
   {
     label: "Opérations",
     icon: "operations",
-    allowedRoles: PRODUCTION_ROLES,
-    readOnlyRoles: ["operateur"],
+    allowedRoles: TECHNICAL_ROLES,
     children: [
       {
         label: "Production",
         icon: "operations",
         path: "/operations/production",
-        allowedRoles: PRODUCTION_ROLES,
+        allowedRoles: TECHNICAL_ROLES,
       },
       {
         label: "Cycles CIP",
         icon: "cip",
         path: "/operations/cip",
-        allowedRoles: PRODUCTION_ROLES,
+        allowedRoles: TECHNICAL_ROLES,
       },
       {
         label: "Stérilisation",
         icon: "sterilisation",
         path: "/operations/sterilisation",
-        allowedRoles: PRODUCTION_ROLES,
+        allowedRoles: TECHNICAL_ROLES,
       },
     ],
   },
@@ -145,7 +142,7 @@ const config = [
     label: "Analyse du lait",
     icon: "analyseLait",
     path: "/analyse-lait",
-    allowedRoles: ["admin", "responsable"],
+    allowedRoles: QUALITY_ROLES,
     hint: "Mesures IoT.",
   },
   {
