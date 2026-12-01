@@ -4,6 +4,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { STAGES } from "../_lib/scenarios";
 import { startPublisher } from "../_lib/telemetry";
+import { startSimCommandListener } from "../_lib/simCommands";
 import { useSim } from "../_lib/store";
 import { LabelLayer } from "./scene/core";
 import Scene from "./scene/Scene";
@@ -30,6 +31,12 @@ function SimulationDriver() {
 /** Envoi des données du jumeau vers le système (API backend). */
 function TelemetryPublisher() {
   useEffect(() => startPublisher(() => useSim.getState().sim), []);
+  return null;
+}
+
+/** Listens for IoT production-start commands and acknowledges them (received / started / failed). */
+function IotCommandListener() {
+  useEffect(() => startSimCommandListener(), []);
   return null;
 }
 
@@ -162,6 +169,7 @@ export default function DigitalTwinApp() {
     <div className="fixed inset-0 flex flex-col bg-slate-950 font-sans text-slate-100">
       <SimulationDriver />
       <TelemetryPublisher />
+      <IotCommandListener />
       <Keyboard />
       <TopBar />
       <div className="flex min-h-0 flex-1">

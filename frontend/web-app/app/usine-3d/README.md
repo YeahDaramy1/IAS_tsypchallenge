@@ -238,7 +238,7 @@ cd frontend/web-app && npm run dev                        # http://localhost:300
 - Indicateur « Système : connecté / hors ligne » dans la barre du jumeau (clic = activer / couper l'envoi),
   lien « Tableau de bord ↗ ».
 - Endpoints : `POST /api/v1/twin/telemetry`, `GET /api/v1/twin/state`, `/history?limit=`, `/events?limit=`,
-  `/sensors/:id`, `/stream` (SSE), `DELETE /api/v1/twin`. Clé optionnelle `TWIN_API_KEY` (en-tête `X-API-Key`).
+  `/sensors/:id`, `/stream` (SSE), `DELETE /api/v1/twin`. Écriture authentifiée par l’appareil `simulation_3d` de `PLATFORM_DEVICES` (en-têtes `X-Device-Id` / `X-Device-Key`) ; voir `docs/iot.md`.
 - **Persistance PostgreSQL** (schéma `twin` créé automatiquement : sessions, mesures, états complets JSONB,
   événements, traçabilité des lots) ; l'historique survit au redémarrage de l'API. Sans base disponible, l'API
   bascule en mémoire (badge « Stockage » du tableau de bord). Détails : `backend/api/README.md`.

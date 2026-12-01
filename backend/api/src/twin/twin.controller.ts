@@ -16,7 +16,7 @@ import {
   UnauthorizedException,
   DefaultValuePipe,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { DeviceRegistry } from '../platform/devices';
 import { Observable, interval, map, merge } from 'rxjs';
 import { TwinService } from './twin.service';
 import type { TwinPayload } from './twin.types';
@@ -31,19 +31,26 @@ import type { TwinPayload } from './twin.types';
 export class TwinController {
   constructor(
     private readonly twin: TwinService,
-    private readonly config: ConfigService,
+    private readonly devices: DeviceRegistry,
   ) {}
 
-  private checkKey(key?: string) {
-    const expected = this.config.get<string>('TWIN_API_KEY');
-    if (expected && key !== expected)
-      throw new UnauthorizedException('Clé X-API-Key invalide');
+  /** Mandatory source authentication: only a registered simulation_3d device may write twin data. */
+  private checkDevice(deviceId?: string, key?: string) {
+    const d = this.devices.authenticate(deviceId, key);
+    if (!d || d.source !== 'simulation_3d')
+      throw new UnauthorizedException(
+        'Simulation non authentifiée : X-Device-Id et X-Device-Key (source simulation_3d) obligatoires',
+      );
   }
 
   @Post('telemetry')
   @HttpCode(200)
-  ingest(@Body() payload: TwinPayload, @Headers('x-api-key') key?: string) {
-    this.checkKey(key);
+  ingest(
+    @Body() payload: TwinPayload,
+    @Headers('x-device-id') deviceId?: string,
+    @Headers('x-device-key') key?: string,
+  ) {
+    this.checkDevice(deviceId, key);
     return this.twin.ingest(payload);
   }
 
@@ -152,10 +159,11 @@ export class TwinController {
   @Delete()
   @HttpCode(204)
   async clear(
-    @Headers('x-api-key') key?: string,
+    @Headers('x-device-id') deviceId?: string,
+    @Headers('x-device-key') key?: string,
     @Query('database') database?: string,
   ) {
-    this.checkKey(key);
+    this.checkDevice(deviceId, key);
     await this.twin.clear(database === 'true');
   }
 

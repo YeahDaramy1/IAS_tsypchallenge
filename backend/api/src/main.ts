@@ -14,6 +14,8 @@ async function bootstrap() {
     origin: allowed?.length
       ? allowed
       : /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+    // cookies de session (/auth) envoyés par le front avec credentials: 'include'
+    credentials: true,
   });
   await app.listen(process.env.PORT ?? 3001);
 }

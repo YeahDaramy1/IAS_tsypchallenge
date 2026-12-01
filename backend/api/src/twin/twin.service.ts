@@ -107,6 +107,7 @@ export class TwinService {
       const last = await this.repo.latestSnapshot();
       if (last)
         return {
+          source: 'simulation_3d' as const,
           connected: false,
           receivedAt: last.receivedAt,
           snapshot: last.snapshot,
@@ -115,6 +116,7 @@ export class TwinService {
         };
     }
     return {
+      source: 'simulation_3d' as const,
       connected:
         this.receivedAt !== null && Date.now() - this.receivedAt < 5000,
       receivedAt: this.receivedAt

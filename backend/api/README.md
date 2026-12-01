@@ -143,5 +143,41 @@ désactive la persistance.
 | GET | `/api/v1/twin/stream` | flux temps réel Server-Sent Events (`snapshot`, `events`, `reset`, `ping`) |
 | DELETE | `/api/v1/twin?database=true` | efface le cache (et la base si `database=true`) |
 
-Variables : `PORT` (3001), `CORS_ORIGIN` (défaut : toute origine locale `localhost` / `127.0.0.1`, quel que soit le port), `DATABASE_URL`, `TWIN_API_KEY`
-(optionnelle, en-tête `X-API-Key`). Tests : `npx jest` ; test d'intégration PostgreSQL : `TWIN_TEST_DATABASE_URL=postgresql://ias:ias_dev_password@localhost:5433/ias npx jest`.
+Variables : `PORT` (3001), `CORS_ORIGIN` (défaut : toute origine locale `localhost` / `127.0.0.1`, quel que soit le port), `DATABASE_URL`. L'écriture de la
+télémétrie exige un appareil `simulation_3d` de `PLATFORM_DEVICES` (en-têtes `X-Device-Id` / `X-Device-Key`). Tests : `npx jest` ; test d'intégration PostgreSQL : `TWIN_TEST_DATABASE_URL=postgresql://ias:ias_dev_password@localhost:5433/ias npx jest`.
+
+## Module `auth` — comptes et sessions (pages `/login` et `/signup` du front)
+
+Sans dépendance supplémentaire : mots de passe hachés avec **scrypt** (`node:crypto`), session dans un
+cookie **httpOnly** `milkscan_session` signé en HMAC-SHA256 (`SameSite=Lax`, `Secure` en production).
+
+| Route | Corps | Réponses |
+| --- | --- | --- |
+| `POST /auth/register` | `{ fullName, email, password, role }` — `role` : `technicien` ou `controle_qualite` | 201 `{ user }` + cookie (30 j) · 400 champs invalides · 409 e-mail déjà utilisé |
+| `POST /auth/login` | `{ email, password, remember }` | 200 `{ user }` + cookie (30 j si `remember`, sinon cookie de session, jeton 12 h) · 401 · 429 après 8 échecs en 15 min |
+| `GET /auth/me` | — | 200 `{ user }`, ou `{ user: null }` sans session valide |
+| `POST /auth/logout` | — | 204, efface le cookie |
+
+- Les comptes sont stockés dans PostgreSQL (`auth.users`, créée au démarrage) ; si la base est
+  désactivée ou injoignable au démarrage, ils sont gardés en mémoire (perdus au redémarrage).
+- E-mail normalisé en minuscules ; même message 401 que l'e-mail existe ou non.
+- Rôle (`auth.users.role`) : `technicien` ou `controle_qualite` à l'inscription ; `admin` seulement en base. Il pilote les rubriques visibles dans la barre latérale du front.
+- Compte de démo : `npm run seed:demo` (identifiants dans `.env.example`).
+- `AUTH_SECRET` (≥ 32 caractères) signe les sessions. Absent : secret fixe en développement (les
+  sessions survivent aux redémarrages), secret aléatoire en production (à éviter : sessions perdues).
+- CORS : `credentials: true`, nécessaire au `fetch(..., { credentials: "include" })` du front.
+
+## Module `platform` — ingestion des sources IoT, simulation 3D et DMZ
+
+Une API authentifiée (`POST /api/v1/ingest`, en-têtes `X-Device-Id` / `X-Device-Key` obligatoires) pour trois
+sources : `physical_iot` (ESP32), `simulation_3d` (jumeau) et `dmz_tag` (tags industriels). Validation (schéma,
+unités, horodatages, source, doublons), stockage idempotent sur `(device_id, seq)` dans le schéma PostgreSQL
+`platform`, réponses 201 · 409 (livré) · 422 (conservé et signalé) · 401 · 503 (à renvoyer). Heure de
+l'événement et heure d'arrivée stockées. Registre des équipements (`GET /api/v1/assets`), séries temporelles,
+événements manuels et rappels, généalogie des lots, investigation d'incident. `production_start` n'est émis
+qu'après une évaluation favorable, validée et non dupliquée d'un échantillon `valid`.
+
+- Appareils : `PLATFORM_DEVICES` (voir `.env.example`).
+- `npm run iot:sim [favorable|unfavorable|retry|incomplete|sensor|invalid|dmz|all]` : sources simulées.
+
+Détails : [`docs/iot.md`](../../docs/iot.md).

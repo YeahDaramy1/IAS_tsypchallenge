@@ -9,6 +9,10 @@ import type { SimState } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
 export const TWIN_ENDPOINT = `${API_URL}/api/v1/twin`;
+/** The 3D simulation is a registered simulation_3d source: every write is authenticated (development defaults). */
+/** Device id of the simulation (not a secret). Its key stays on the server: writes go through the /api/sim/* relay. */
+export const SIM_DEVICE_ID = process.env.NEXT_PUBLIC_SIM_DEVICE_ID ?? "sim-3d";
+export const SIM_RELAY = "/api/sim";
 
 const ZONES: Record<string, string> = {
   "1": "Réception",
@@ -151,6 +155,8 @@ interface LinkStore {
   lastSent: string | null;
   sent: number;
   error: string | null;
+  /** Telemetry session id currently sent to the API (also returned in IoT start acknowledgements). */
+  session: string | null;
   setEnabled: (v: boolean) => void;
 }
 export const useLink = create<LinkStore>((set) => ({
@@ -159,12 +165,14 @@ export const useLink = create<LinkStore>((set) => ({
   lastSent: null,
   sent: 0,
   error: null,
+  session: null,
   setEnabled: (v) => set({ enabled: v, status: v ? "connexion…" : "désactivé" }),
 }));
 
 /** Boucle d'envoi : état complet toutes les secondes, nouveaux événements dans les 0,5 s. */
 export function startPublisher(getSim: () => SimState) {
   let session = newId();
+  useLink.setState({ session });
   let lastTime = -1;
   let lastScenario = -1;
   let lastEventId = 0;
@@ -179,6 +187,7 @@ export function startPublisher(getSim: () => SimState) {
     const s = getSim();
     if (s.time < lastTime || s.scenarioId !== lastScenario) {
       session = newId();
+      useLink.setState({ session });
       lastEventId = 0;
     }
     lastTime = s.time;
@@ -191,9 +200,9 @@ export function startPublisher(getSim: () => SimState) {
     try {
       const ctrl = new AbortController();
       const to = window.setTimeout(() => ctrl.abort(), 2500);
-      const res = await fetch(`${TWIN_ENDPOINT}/telemetry`, {
+      const res = await fetch(`${SIM_RELAY}/telemetry`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(process.env.NEXT_PUBLIC_TWIN_API_KEY ? { "X-API-Key": process.env.NEXT_PUBLIC_TWIN_API_KEY } : {}) },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ snapshot: buildSnapshot(s, session), events: fresh.map((e) => ({ ...e, clock: clock(e.t) })) }),
         signal: ctrl.signal,
       });

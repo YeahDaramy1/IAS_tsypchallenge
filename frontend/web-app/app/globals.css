@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #0f172a;
+}
+
+.dark {
+  --background: #020617;
+  --foreground: #f8fafc;
 }
 
 @theme inline {
@@ -12,15 +19,401 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* ───────── Landing page (/) ───────── */
+html.landing-snap {
+  scroll-snap-type: y proximity;
+  scrollbar-width: none; /* Firefox */
+}
+html.landing-snap::-webkit-scrollbar,
+html.landing-snap body::-webkit-scrollbar {
+  display: none; /* Chrome, Safari */
+}
+html.landing-snap body {
+  -ms-overflow-style: none;
+}
+.landing-popup {
+  animation: landing-popup 5.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: right center;
+}
+.landing-popup-bar {
+  animation: landing-popup-bar 5.6s linear both;
+  transform-origin: left;
+}
+.landing-popup-leader {
+  animation: landing-leader 0.5s ease-out 0.25s both;
+}
+@keyframes landing-popup {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 -50% 0 100%);
+    transform: translateX(10px);
+  }
+  9% {
+    opacity: 1;
+    clip-path: inset(0 -50% 0 -50%);
+    transform: none;
+  }
+  90% {
+    opacity: 1;
+    clip-path: inset(0 -50% 0 -50%);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 -50% 0 -50%);
+    transform: translateY(-6px);
+  }
+}
+.landing-popup[data-side="left"] {
+  animation-name: landing-popup-l;
+}
+@keyframes landing-popup-l {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 -50%);
+    transform: translateX(-10px);
+  }
+  9% {
+    opacity: 1;
+    clip-path: inset(0 -50% 0 -50%);
+    transform: none;
+  }
+  90% {
+    opacity: 1;
+    clip-path: inset(0 -50% 0 -50%);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 -50% 0 -50%);
+    transform: translateY(-6px);
+  }
+}
+.landing-popup-node {
+  animation: landing-fade 0.3s ease-out 0.6s both;
+}
+@keyframes landing-popup-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes landing-leader {
+  from {
+    transform: scaleX(0);
+  }
+}
+.landing-snap-point {
+  scroll-snap-align: start;
+  pointer-events: none;
+}
+.landing-page-sphere {
+  transition: opacity 0.45s ease, transform 0.9s cubic-bezier(0.5, 0, 0.2, 1), filter 0.6s ease;
+}
+.landing-stage[data-scene="net"] .landing-page-sphere {
+  opacity: 0;
+  transform: scale(1.12);
+  filter: blur(6px);
+}
+.landing-page-sphere[data-ready="false"] .landing-title,
+.landing-page-sphere[data-ready="false"] .landing-subtitle {
+  animation: none;
+  opacity: 0;
+}
+.landing-title {
+  animation: landing-title-in 1.25s cubic-bezier(0.25, 0.6, 0.3, 1) 0.25s both;
+}
+.landing-subtitle {
+  animation: landing-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.8s both;
+}
+.landing-hall-photo {
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 0.35s ease, transform 1s ease;
+}
+.landing-stage[data-scene="sphere"][data-ready="true"] .landing-hall-photo {
+  opacity: 1;
+  transform: none;
+  transition: opacity 2.2s ease 0.2s, transform 3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.landing-stage[data-scene="net"] .landing-hall-photo {
+  transform: scale(1.5);
+}
+.landing-drift {
+  animation: landing-drift 26s ease-in-out infinite alternate;
+}
+@keyframes landing-drift {
+  from {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.12) translate3d(-1.5%, -1%, 0);
+  }
+}
+.landing-page-net {
+  opacity: 0;
+  transform: translateY(14px) scale(0.98);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.landing-stage[data-scene="net"] .landing-page-net {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.7s ease 0.5s, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.5s;
+}
+@keyframes landing-title-in {
+  0% {
+    opacity: 0;
+    color: #8d8d93;
+    transform: translateY(10px);
+  }
+  40% {
+    opacity: 1;
+    color: #8d8d93;
+    transform: none;
+  }
+  100% {
+    opacity: 1;
+    color: #ffffff;
+  }
+}
+.landing-horizon {
+  background: radial-gradient(70% 100% at 50% 100%, rgba(40, 60, 255, 0.55), rgba(24, 34, 160, 0.18) 45%, transparent 75%);
+  filter: blur(8px);
+}
+.landing-caret {
+  animation: landing-blink 0.9s steps(1) infinite;
+}
+.landing-fade-in {
+  animation: landing-fade 1.6s ease-out both;
+}
+.landing-rise {
+  animation: landing-rise 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.landing-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.landing-reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+.landing-link {
+  position: relative;
+}
+.landing-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.35s ease;
+}
+.landing-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+@keyframes landing-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes landing-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-drift,
+  .landing-title,
+  .landing-subtitle,
+  .landing-popup,
+  .landing-popup-bar,
+  .landing-popup-leader,
+  .landing-rise,
+  .landing-caret {
+    animation: none;
+  }
+  .landing-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* ───────── App (dashboard) motion ───────── */
+/* Page change: each section fades and rises in. */
+.app-enter {
+  animation: app-enter 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes app-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+  }
+}
+/* Staggered children: style={{ "--i": n }} sets the order. */
+.app-rise {
+  animation: app-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+}
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+/* Scroll reveal (panels below the fold). */
+.app-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.app-reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+/* Panels: hairline brightens and a blue rule draws across the top on hover. */
+.app-panel {
+  position: relative;
+  transition: border-color 0.35s ease;
+}
+.app-panel::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto;
+  height: 1px;
+  background: #2b3bff;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  z-index: 1;
+}
+.app-panel:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.app-panel:hover::before {
+  transform: scaleX(1);
+}
+/* Live status marker: square ping. */
+.app-ping {
+  position: relative;
+}
+.app-ping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  animation: app-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes app-ping {
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+/* Value change flash (valves, KPIs). */
+.app-flash {
+  animation: app-flash 1.2s ease-out;
+}
+@keyframes app-flash {
+  from {
+    background-color: rgba(43, 59, 255, 0.22);
+  }
+}
+/* Skeleton shimmer for upcoming modules. */
+.app-shimmer {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.1) 40%, rgba(255, 255, 255, 0.04) 80%);
+  background-size: 200% 100%;
+  animation: app-shimmer 2.4s ease-in-out infinite;
+}
+@keyframes app-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+/* Decorative chart line that draws itself. */
+.app-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: app-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) 0.3s forwards;
+}
+@keyframes app-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* Sidebar active marker grows in. */
+.app-nav-active::before {
+  animation: app-bar 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: top;
+}
+@keyframes app-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+/* Animated scan line across hero banners. */
+.app-scan {
+  background: linear-gradient(90deg, transparent, rgba(127, 140, 255, 0.55), transparent);
+  animation: app-scan 5.5s ease-in-out infinite;
+}
+@keyframes app-scan {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-enter,
+  .app-rise,
+  .app-ping::after,
+  .app-flash,
+  .app-shimmer,
+  .app-draw,
+  .app-scan,
+  .app-nav-active::before {
+    animation: none;
+  }
+  .app-draw {
+    stroke-dashoffset: 0;
+  }
+  .app-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }

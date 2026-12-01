@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 
 const Dashboard = dynamic(() => import("./Dashboard"), {
   ssr: false,
-  loading: () => <div className="fixed inset-0 flex items-center justify-center bg-slate-950 text-sm text-slate-300">Chargement du tableau de bord…</div>,
+  loading: () => <p className="py-24 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">Chargement du tableau de bord…</p>,
 });
 
 export default function DashboardLoader() {

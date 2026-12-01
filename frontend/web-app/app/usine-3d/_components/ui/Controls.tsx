@@ -2,6 +2,7 @@
 
 import { Crosshair, Eye, Factory, Layers, OctagonX, Pause, Play, Power, RotateCcw, Settings2, SkipForward, Tags } from "lucide-react";
 import Link from "next/link";
+import { useIotLink } from "../../_lib/simCommands";
 import { useLink } from "../../_lib/telemetry";
 import { CAMERA_PRESETS } from "../../_lib/catalog";
 import { STORAGE_TANKS } from "../../_lib/engine";
@@ -274,9 +275,26 @@ function LinkBadge() {
         <span className={`h-2 w-2 rounded-full ${dot}`} />
         Système : {link.status}
       </button>
+      <IotBadge />
       <Link href="/dashboard" target="_blank" className="rounded border border-sky-600 bg-sky-900/50 px-2 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-800/60">
         Tableau de bord ↗
       </Link>
     </div>
+  );
+}
+
+/** IoT command channel: shows whether the twin listens for production-start commands and the last one. */
+function IotBadge() {
+  const iot = useIotLink();
+  const dot = iot.status === "connecté" ? "bg-emerald-400" : iot.status === "hors ligne" ? "bg-red-500" : "bg-amber-400";
+  const last = iot.last;
+  return (
+    <span
+      title={last ? `${last.startEventId} (échantillon ${last.sampleId}) : ${last.state}${last.detail ? ` — ${last.detail}` : ""}` : "Commandes de démarrage IoT (ESP32 → API → jumeau)"}
+      className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200"
+    >
+      <span className={`h-2 w-2 rounded-full ${dot}`} />
+      IoT : {last ? `${last.startEventId} ${last.state}` : iot.status}
+    </span>
   );
 }

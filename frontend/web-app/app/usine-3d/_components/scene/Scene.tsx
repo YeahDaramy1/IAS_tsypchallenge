@@ -45,7 +45,7 @@ export default function Scene() {
   const start = CAMERA_PRESETS[0];
   return (
     <Canvas
-      shadows
+      shadows="percentage" // PCF: three r18x removed PCFSoft (the R3F default) and warned
       dpr={[1, 1.75]}
       camera={{ position: start.position, fov: 38, near: 0.1, far: 600 }}
       gl={{ antialias: true, preserveDrawingBuffer: false }}
