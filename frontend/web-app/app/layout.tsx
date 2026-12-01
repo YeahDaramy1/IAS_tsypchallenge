@@ -13,13 +13,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MilkScan — Milk intelligence, closer to the source",
-  description: "MilkScan translates fresh milk sensor signals into a clear, actionable quality story.",
+  title: "MilkScan AI",
+  description: "Dépistage du lait cru et jumeau numérique de la ligne de traitement.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html
+      lang="fr"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

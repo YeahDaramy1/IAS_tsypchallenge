@@ -1,23 +1,18 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
 import { HealthController } from './health.controller';
+import { PlatformModule } from './platform/platform.module';
+import { TwinModule } from './twin/twin.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    TypeOrmModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        url: config.getOrThrow<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        // Schema changes go through migrations; never auto-sync tables.
-        synchronize: false,
-      }),
-    }),
+    TwinModule,
+    AuthModule,
+    PlatformModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

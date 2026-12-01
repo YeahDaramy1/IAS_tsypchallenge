@@ -31,7 +31,7 @@ cd backend/api && npm install && npm run start:dev
 cd fastapi-ai && python3 -m venv venv && venv/bin/pip install -r requirements.txt && venv/bin/uvicorn app.main:app --reload --port 8000
 ```
 
-Health checks: `GET http://localhost:3001/` and `GET http://localhost:8000/health`.
+Health checks: `GET http://localhost:3001/health` (API and PostgreSQL, the database is optional) and `GET http://localhost:8000/health`.
 
 ## MilkScan AI — API v1
 
@@ -43,3 +43,9 @@ Description des modèles : [fastapi-ai/README.md](fastapi-ai/README.md). Noteboo
 ```bash
 docker compose up -d --build fastapi-ai
 ```
+
+## Jumeau numérique 3D (démonstration)
+
+Route `http://localhost:3000/usine-3d` de la web app : simulation interactive de la ligne (réception, MilkScan AI 1,
+pasteurisation avec vanne de dérivation, refroidissement, stockage, MilkScan AI 2, libération). Valeurs simulées,
+règle de démonstration configurable. Documentation : [`frontend/web-app/app/usine-3d/README.md`](frontend/web-app/app/usine-3d/README.md).

@@ -1,160 +1,189 @@
-"use client";
+import type { Metadata } from "next";
+import Link from "next/link";
+import BgImage from "./_landing/BgImage";
+import Hero from "./_landing/Hero";
+import Reveal from "./_landing/Reveal";
 
-import { useState } from "react";
+export const metadata: Metadata = {
+  title: "MilkScan AI — Dépistage du lait et jumeau numérique de l'usine",
+  description:
+    "MilkScan AI aide à décider de l'acceptation du lait cru à la réception et suit la ligne de traitement (pasteurisation, stockage, NEP) en temps réel.",
+};
 
-const capabilities = [
-  {
-    number: "01",
-    label: "Signal clarity",
-    title: "See the story inside every sample.",
-    copy: "Bring pH, conductivity, temperature and turbidity into one calm, readable view.",
-    accent: "mint",
-  },
-  {
-    number: "02",
-    label: "Spectral intelligence",
-    title: "From 18 channels to one confident read.",
-    copy: "Estimate fat content from the full spectrum, with a reliability check that tells you when to look again.",
-    accent: "blue",
-  },
-  {
-    number: "03",
-    label: "Built for the field",
-    title: "A smarter loop between sensor and team.",
-    copy: "Connect an ESP32, batch measurements, and keep every decision close to the source.",
-    accent: "yellow",
-  },
+const NAV = [
+  { href: "#fonctionnement", label: "Fonctionnement" },
+  { href: "#usages", label: "Usages" },
+  { href: "/usine-3d", label: "Usine 3D" },
+  { href: "/dashboard", label: "Tableau de bord" },
+  { href: "#limites", label: "Limites" },
 ];
 
-const sampleData = [
-  { label: "pH", value: "6.65", unit: "normal", width: "76%", color: "mint" },
-  { label: "EC25", value: "4.79", unit: "mS/cm", width: "63%", color: "blue" },
-  { label: "Temp", value: "22.0", unit: "°C", width: "54%", color: "yellow" },
+const STEPS = [
+  { n: "01", title: "Réception", text: "pH, conductivité et température du lait cru mesurés à l'arrivée de la citerne ; l'opérateur accepte ou refuse." },
+  { n: "02", title: "Pasteurisation HTST", text: "Régénération, chauffage 72 °C / 15 s, chambreur et vanne de dérivation verrouillée." },
+  { n: "03", title: "Refroidissement & stockage", text: "Eau glacée, cuve tampon puis cuves de stockage maintenues sous 6 °C." },
+  { n: "04", title: "Libération", text: "Second dépistage, contrôle labo si nécessaire, puis libération ou mise en attente du lot." },
 ];
 
-function Mark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </span>
-  );
-}
+const USES = [
+  { k: "Jumeau numérique 3D", v: "Toute la ligne en 3D : vannes, pompes, échangeurs et cuves, avec écoulements animés et cinq scénarios." },
+  { k: "Supervision temps réel", v: "Capteurs, états des vannes, pompes, cuves, lots et événements envoyés en direct au tableau de bord." },
+  { k: "Historique PostgreSQL", v: "Chaque session est enregistrée : traçabilité des lots, courbes de capteurs, export CSV." },
+  { k: "Nettoyage NEP", v: "Cycle de nettoyage en place en cinq phases (eau, soude, acide), bloqué pendant la production." },
+];
 
-function Arrow() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
+const METRICS = [
+  { v: "72 °C", l: "consigne HTST" },
+  { v: "15 s", l: "temps de chambrage" },
+  { v: "6,6–6,8", l: "plage pH de référence" },
+  { v: "< 6 °C", l: "stockage" },
+];
 
-function SpectralWave() {
-  return (
-    <svg className="spectral-wave" viewBox="0 0 720 190" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="waveLine" x1="0" x2="1">
-          <stop offset="0" stopColor="#c5f36b" stopOpacity="0" />
-          <stop offset=".26" stopColor="#c5f36b" />
-          <stop offset=".7" stopColor="#73c7ff" />
-          <stop offset="1" stopColor="#73c7ff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path className="wave wave-one" d="M0 121 C64 120 65 74 124 79 S193 159 247 112 S307 55 358 98 S420 161 468 111 S532 46 583 92 S645 140 720 72" />
-      <path className="wave wave-two" d="M0 91 C78 86 85 135 142 130 S205 54 262 84 S325 151 380 116 S435 53 494 78 S550 145 607 124 S670 77 720 109" />
-      <path className="wave wave-highlight" d="M0 121 C64 120 65 74 124 79 S193 159 247 112 S307 55 358 98 S420 161 468 111 S532 46 583 92 S645 140 720 72" />
-    </svg>
-  );
+function Logo() {
+  return <span className="text-[15px] tracking-[0.32em] text-white">MILKSCAN</span>;
 }
 
 export default function Home() {
-  const [activeCapability, setActiveCapability] = useState(0);
-
   return (
-    <main className="site-shell">
-      <div className="ambient ambient-one" />
-      <div className="ambient ambient-two" />
-      <div className="grid-glow" />
-      <div className="signal-backdrop" aria-hidden="true">
-        <div className="scan-beam" />
-        <div className="signal-ring ring-one" />
-        <div className="signal-ring ring-two" />
-        <div className="particle-field">
-          {Array.from({ length: 18 }, (_, index) => <span key={index} className={`particle particle-${index + 1}`} />)}
-        </div>
-      </div>
-
-      <nav className="nav-wrap" aria-label="Main navigation">
-        <a className="wordmark" href="#top" aria-label="MilkScan home"><Mark /><span>milk<span>scan</span></span></a>
-        <div className="nav-links">
-          <a href="#why">Why MilkScan</a>
-          <a href="#signal">The signal</a>
-          <a href="#workflow">Workflow</a>
-        </div>
-        <a className="nav-cta" href="#demo">Explore the signal <Arrow /></a>
-      </nav>
-
-      <section className="hero section-pad" id="top">
-        <div className="hero-copy">
-          <div className="eyebrow"><i /> Milk intelligence, closer to the source</div>
-          <h1>Good decisions<br /><em>start in the sample.</em></h1>
-          <p className="hero-intro">MilkScan translates the quiet complexity of fresh milk into a clear signal your team can act on—before the guesswork begins.</p>
-          <div className="hero-actions">
-            <a className="button button-primary" href="#demo">See a live sample <Arrow /></a>
-            <a className="text-link" href="#why">How it works <span>↘</span></a>
+    <div className="min-h-screen bg-black font-sans text-white antialiased">
+      <header className="fixed inset-x-0 top-0 z-30 bg-gradient-to-b from-black/85 via-black/50 to-transparent">
+        <nav className="relative flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <Link href="/" aria-label="MilkScan AI — accueil">
+            <Logo />
+          </Link>
+          <ul className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-7 font-mono text-[10px] uppercase tracking-[0.12em] text-white/80 lg:flex">
+            {NAV.map((n) => (
+              <li key={n.label}>
+                <Link href={n.href} className="landing-link transition hover:text-white">
+                  {n.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/login"
+              className="landing-link whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.12em] text-white/80 transition hover:text-white"
+            >
+              Connexion
+            </Link>
+            <Link
+              href="/usine-3d"
+              className="whitespace-nowrap bg-white/90 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-black transition hover:bg-white"
+            >
+              Ouvrir la démo
+            </Link>
           </div>
-          <div className="hero-note"><span className="pulse-dot" /> Research-grade direction, made for the field</div>
-        </div>
+        </nav>
+      </header>
 
-        <div className="hero-visual" id="demo">
-          <div className="orbit orbit-large" />
-          <div className="orbit orbit-small" />
-          <div className="orbit-node node-one" />
-          <div className="orbit-node node-two" />
-          <div className="orbit-node node-three" />
-          <div className="sample-card">
-            <div className="sample-card-top"><span>LIVE SAMPLE / 001</span><span className="live-tag"><i /> streaming</span></div>
-            <div className="sample-heading"><div><span className="mini-label">overall read</span><strong>Habitual</strong></div><span className="read-score">94<span>%</span></span></div>
-            <div className="sample-wave-wrap"><SpectralWave /><div className="wave-axis"><span>410 nm</span><span>940 nm</span></div></div>
-            <div className="sample-metrics">
-              {sampleData.map((item) => <div className="metric" key={item.label}><div className="metric-label"><span>{item.label}</span><small>{item.value} {item.unit}</small></div><div className={`meter meter-${item.color}`}><span style={{ width: item.width }} /></div></div>)}
+      <main>
+        <Hero />
+
+        {/* Statement + metrics */}
+        <section id="fonctionnement" className="relative overflow-hidden border-t border-white/10 px-4 py-32 sm:px-6">
+          <BgImage src="/landing/capteur.jpg" fade="left" position="30% center" opacity={0.7} flip />
+          <div className="relative mx-auto max-w-6xl">
+            <Reveal>
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/50">Fonctionnement</p>
+              <h2 className="mt-6 max-w-3xl text-[clamp(2rem,4.4vw,3.6rem)] leading-[1.05] tracking-[-0.035em]">
+                Des capteurs sur la ligne de lait, une décision dès la réception.
+              </h2>
+              <p className="mt-6 max-w-xl text-white/60">
+                pH, conductivité et température sont mesurés à l&apos;arrivée de chaque citerne. MilkScan AI propose une décision
+                d&apos;acceptation à l&apos;opérateur, puis suit le lot jusqu&apos;à la cuve de stockage.
+              </p>
+            </Reveal>
+            <div className="mt-16 grid grid-cols-2 border-t border-white/10 md:grid-cols-4">
+              {METRICS.map((m, i) => (
+                <Reveal key={m.l} delay={i * 90} className="border-b border-white/10 py-8 pr-4 md:border-b-0 md:border-r md:last:border-r-0 md:pl-6 md:first:pl-0">
+                  <div className="text-[clamp(1.8rem,3vw,2.6rem)] tracking-[-0.03em] tabular-nums">{m.v}</div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/50">{m.l}</div>
+                </Reveal>
+              ))}
             </div>
-            <div className="sample-foot"><span><b /> sensor array connected</span><span>just now</span></div>
           </div>
-          <div className="floating-chip chip-top"><span>18</span> spectral channels</div>
-          <div className="floating-chip chip-bottom"><span className="chip-check">✓</span> signal looks familiar</div>
+        </section>
+
+        {/* Process */}
+        <section className="relative overflow-hidden border-t border-white/10 px-4 pb-28 pt-[min(38vw,26rem)] sm:px-6">
+          <BgImage src="/landing/stockage.jpg" fade="bottom" position="center 40%" opacity={0.75} />
+          <div className="relative mx-auto max-w-6xl">
+            <Reveal>
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/50">Le parcours du lait</p>
+              <h2 className="mt-6 max-w-3xl text-[clamp(2rem,4.4vw,3.6rem)] leading-[1.05] tracking-[-0.035em]">
+                De la citerne au silo, quatre étapes sous surveillance.
+              </h2>
+            </Reveal>
+          </div>
+          <div className="relative mx-auto mt-14 grid max-w-6xl gap-px overflow-hidden border border-white/10 bg-white/10 md:grid-cols-4">
+            {STEPS.map((s, i) => (
+              <Reveal key={s.n} delay={i * 110} className="group bg-black/85 p-6 transition-colors duration-500 hover:bg-[#0b0d1f]">
+                <div className="font-mono text-[11px] text-[#7f8cff]">{s.n}</div>
+                <h3 className="mt-10 text-xl tracking-[-0.02em]">{s.title}</h3>
+                <p className="mt-3 text-sm leading-relaxed text-white/60">{s.text}</p>
+                <div className="mt-8 h-px w-full origin-left scale-x-0 bg-[#2b3bff] transition-transform duration-700 group-hover:scale-x-100" />
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        {/* Uses */}
+        <section id="usages" className="relative overflow-hidden border-t border-white/10 px-4 py-28 sm:px-6">
+          <BgImage src="/landing/pasteurisation.jpg" fade="left" position="70% center" opacity={0.6} />
+          <div className="relative mx-auto max-w-6xl">
+            <Reveal>
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/50">Usages</p>
+              <h2 className="mt-6 max-w-2xl text-[clamp(2rem,4.4vw,3.6rem)] leading-[1.05] tracking-[-0.035em]">
+                Tout l&apos;atelier lait, dans un seul jumeau numérique.
+              </h2>
+            </Reveal>
+            <dl className="mt-12 max-w-3xl divide-y divide-white/10 border-y border-white/10">
+              {USES.map((u, i) => (
+                <Reveal key={u.k} delay={i * 80}>
+                  <div className="grid gap-2 py-8 md:grid-cols-[1fr_1.4fr] md:gap-10">
+                    <dt className="text-[clamp(1.3rem,2.2vw,1.8rem)] tracking-[-0.02em]">{u.k}</dt>
+                    <dd className="text-white/60 md:pt-1.5">{u.v}</dd>
+                  </div>
+                </Reveal>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* CTA */}
+        <section className="relative overflow-hidden border-t border-white/10 px-4 py-44 text-center sm:px-6">
+          <BgImage src="/landing/lait.jpg" fade="radial" opacity={0.6} />
+          <div aria-hidden className="landing-horizon pointer-events-none absolute inset-x-0 bottom-0 h-1/2 opacity-70" />
+          <Reveal className="relative">
+            <h2 className="mx-auto max-w-3xl text-[clamp(2rem,4.4vw,3.6rem)] leading-[1.05] tracking-[-0.035em]">
+              Voyez votre lait traverser la ligne.
+            </h2>
+            <p className="mx-auto mt-6 max-w-md text-white/60">
+              Ouvrez l&apos;usine 3D, cliquez sur « MilkScan AI : lait ACCEPTÉ » et suivez les données sur le tableau de bord.
+            </p>
+            <div className="mt-10 flex flex-wrap justify-center gap-3">
+              <Link href="/usine-3d" className="bg-[#2b3bff] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] transition hover:bg-[#4453ff]">
+                Ouvrir l&apos;usine 3D →
+              </Link>
+              <Link href="/dashboard" className="border border-white/25 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] transition hover:bg-white/10">
+                Tableau de bord
+              </Link>
+            </div>
+          </Reveal>
+        </section>
+      </main>
+
+      <footer id="limites" className="border-t border-white/10 px-4 py-10 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
+          <Logo />
+          <p className="max-w-xl text-xs leading-relaxed text-white/45">
+            Démonstrateur : les valeurs de l&apos;usine 3D sont des données simulées et la règle de dépistage est une règle de
+            démonstration configurable. Les capteurs ne suffisent pas à établir la sécurité microbiologique du lait, qui relève
+            des analyses de laboratoire.
+          </p>
         </div>
-      </section>
-
-      <section className="signal-strip" aria-label="MilkScan capabilities">
-        <div className="strip-label">One sample.<br /><span>Many signals.</span></div>
-        <div className="strip-track"><span>pH</span><b>+</b><span>conductivity</span><b>+</b><span>temperature</span><b>+</b><span>turbidity</span><b>+</b><span>spectra</span></div>
-      </section>
-
-      <section className="section-pad why-section" id="why">
-        <div className="section-intro"><div className="eyebrow"><i /> Built around the measurement</div><h2>Less noise.<br /><span>More knowing.</span></h2></div>
-        <div className="section-detail"><p>Milk quality does not arrive as a single number. It arrives as a pattern. MilkScan helps you read that pattern while it is still close, fresh and actionable.</p><a className="circle-link" href="#signal" aria-label="Explore the signal"><Arrow /></a></div>
-      </section>
-
-      <section className="capability-list section-pad" id="signal">
-        <div className="capability-tabs" role="tablist" aria-label="MilkScan capabilities">
-          {capabilities.map((item, index) => <button key={item.number} className={`capability-tab ${activeCapability === index ? "is-active" : ""}`} onClick={() => setActiveCapability(index)} role="tab" aria-selected={activeCapability === index}><span className="tab-number">{item.number}</span><span><small>{item.label}</small><strong>{item.title}</strong></span><Arrow /></button>)}
-        </div>
-        <div className={`capability-preview preview-${capabilities[activeCapability].accent}`}>
-          <div className="preview-top"><span>MilkScan / insight layer</span><span>0{activeCapability + 1} — 03</span></div>
-          <div className="preview-content"><span className="preview-kicker">{capabilities[activeCapability].label}</span><h3>{capabilities[activeCapability].title}</h3><p>{capabilities[activeCapability].copy}</p><div className="preview-bars"><i /><i /><i /><i /><i /></div></div>
-        </div>
-      </section>
-
-      <section className="workflow-section section-pad" id="workflow">
-        <div className="workflow-heading"><div className="eyebrow"><i /> From collection to clarity</div><h2>A calm layer<br />between <em>data</em> and action.</h2></div>
-        <div className="workflow-steps"><div><span>01</span><strong>Connect</strong><p>Plug in the sensor stack you already trust.</p></div><div><span>02</span><strong>Read</strong><p>Let the models turn raw signals into context.</p></div><div><span>03</span><strong>Decide</strong><p>Move with a clear read—and know its limits.</p></div></div>
-      </section>
-
-      <section className="closing-section section-pad"><div className="closing-glow" /><div className="eyebrow"><i /> The next sample is already waiting</div><h2>Make the invisible<br /><em>useful.</em></h2><a className="button button-light" href="#demo">Explore MilkScan <Arrow /></a><div className="closing-meta"><span>MilkScan AI / research prototype</span><span>© 2026</span></div></section>
-
-      <footer className="footer"><a className="wordmark" href="#top"><Mark /><span>milk<span>scan</span></span></a><span>Signal in. Clarity out.</span><span>Made for the people who keep quality moving.</span></footer>
-    </main>
+      </footer>
+    </div>
   );
 }
