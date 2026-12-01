@@ -49,3 +49,13 @@ docker compose up -d --build fastapi-ai
 Route `http://localhost:3000/usine-3d` de la web app : simulation interactive de la ligne (réception, MilkScan AI 1,
 pasteurisation avec vanne de dérivation, refroidissement, stockage, MilkScan AI 2, libération). Valeurs simulées,
 règle de démonstration configurable. Documentation : [`frontend/web-app/app/usine-3d/README.md`](frontend/web-app/app/usine-3d/README.md).
+
+## MilQ — supervision temps réel de la laiterie (dossier `milq/`)
+
+Plateforme Python distincte : usine OPC UA simulée, API FastAPI, InfluxDB, Grafana, moteur de règles, chatbot local et
+module d'exposition des lots après incident. Elle se lance depuis son dossier : voir [`milq/README.md`](milq/README.md)
+et [`milq/docs/module_exposition_lots.md`](milq/docs/module_exposition_lots.md).
+
+```bash
+cd milq && python -m unittest discover -s tests -v
+```

@@ -1,0 +1,187 @@
+# Description de la laiterie virtuelle
+# valeur = valeur normale | bruit = variation aléatoire | min/max = plage normale
+
+usine: Laiterie virtuelle
+
+equipements:
+  PAST01:
+    description: Pasteurisateur HTST
+    capteurs:
+      TT_sortie:    {unite: "°C",  valeur: 72.8,  bruit: 0.2,  min: 72.0,  max: 74.0}
+      Debit:        {unite: "L/h", valeur: 12000, bruit: 150,  min: 10000, max: 14000}
+      FDV_position: {valeur: "forward"}
+      P_cru:        {unite: "bar", valeur: 3.0,   bruit: 0.02}   # côté lait cru de la régénération
+      P_pasteurise: {unite: "bar", valeur: 3.6,   bruit: 0.02}   # côté lait pasteurisé (doit rester plus haut)
+
+  P01:
+    description: Pompe lait cru
+    capteurs:
+      Etat:      {valeur: "marche"}
+      Vibration: {unite: "mm/s", valeur: 1.5,  bruit: 0.1, min: 0.0,  max: 2.8}
+      Courant:   {unite: "A",    valeur: 12.0, bruit: 0.3, min: 10.0, max: 14.0}
+
+  P02:
+    description: Pompe lait pasteurisé
+    capteurs:
+      Etat:      {valeur: "marche"}
+      Vibration: {unite: "mm/s", valeur: 1.4,  bruit: 0.1, min: 0.0,  max: 2.8}
+      Courant:   {unite: "A",    valeur: 11.5, bruit: 0.3, min: 10.0, max: 14.0}
+
+  P03:
+    description: Pompe CIP
+    capteurs:
+      Etat:      {valeur: "arret"}
+      Vibration: {unite: "mm/s", valeur: 0.0,  bruit: 0.1, min: 0.0,  max: 2.8}
+      Courant:   {unite: "A",    valeur: 0.0,  bruit: 0.3, min: 0.0,  max: 14.0}
+
+  V10:
+    description: Vanne entrée pasteurisateur
+    capteurs:
+      Consigne: {valeur: "ouverte"}
+      Position: {valeur: "ouverte"}
+
+  V11:
+    description: Vanne sortie cuve T01
+    capteurs:
+      Consigne: {valeur: "ouverte"}
+      Position: {valeur: "ouverte"}
+
+  V12:
+    description: Vanne vers conditionnement
+    capteurs:
+      Consigne: {valeur: "ouverte"}
+      Position: {valeur: "ouverte"}
+
+  V13:
+    description: Vanne de by-pass lait cru → lait pasteurisé (normalement fermée)
+    capteurs:
+      Consigne: {valeur: "fermee"}
+      Position: {valeur: "fermee"}
+
+  V20:
+    description: Vanne double siège CIP / produit (normalement fermée)
+    capteurs:
+      Consigne: {valeur: "fermee"}
+      Position: {valeur: "fermee"}
+
+  T01:
+    description: Cuve lait cru
+    capteurs:
+      Temperature: {unite: "°C", valeur: 4.0,  bruit: 0.1, min: 2.0,  max: 6.0}
+      Niveau:      {unite: "%",  valeur: 65.0, bruit: 0.5, min: 10.0, max: 95.0}
+      Agitateur:   {valeur: "marche"}
+
+  T02:
+    description: Cuve lait pasteurisé
+    capteurs:
+      Temperature: {unite: "°C", valeur: 4.5,  bruit: 0.1, min: 2.0,  max: 6.0}
+      Niveau:      {unite: "%",  valeur: 40.0, bruit: 0.5, min: 10.0, max: 95.0}
+      Agitateur:   {valeur: "marche"}
+      Lot:         {valeur: ""}      # lot de production en cours de remplissage ("" = pas de production)
+
+  COND01:
+    description: Conditionneuse (soutirage de T02)
+    capteurs:
+      Etat:  {valeur: "marche"}
+      Debit: {unite: "L/h", valeur: 12000, bruit: 100}
+      Lot:   {valeur: ""}            # lot conditionné en cours
+
+  CIP01:
+    description: Station de nettoyage en place
+    capteurs:
+      Phase:        {valeur: "attente"}
+      Temperature:  {unite: "°C",    valeur: 20.0, bruit: 0.3, min: 10.0, max: 95.0}
+      Conductivite: {unite: "mS/cm", valeur: 0.5,  bruit: 0.05, min: 0.0, max: 200.0}
+
+# ---------------------------------------------------------------------------
+# Topologie du procédé (module d'évaluation de l'exposition des lots)
+# Graphe orienté : noeuds = équipements ou points du circuit, arêtes = conduites
+# dans le sens de l'écoulement. Une arête n'est parcourue que si toutes ses
+# conditions sont vraies ; son débit est lu sur le capteur "debit".
+# Syntaxe d'une condition : "EQUIP.Capteur == valeur", "!=", ">", "<", ">=", "<=",
+# ou "A.x - B.y > 0 ± 0.05" (différence avec incertitude de mesure).
+# ---------------------------------------------------------------------------
+topologie:
+  debit_nul_Lh: 100              # en dessous : pas d'écoulement de produit
+  noeuds:
+    T01:         {type: cuve, circuit: cru, capacite_L: 20000, niveau: T01.Niveau, talon_L: 200}
+    V11:         {type: vanne, circuit: cru}
+    P01:         {type: pompe, circuit: cru}
+    V10:         {type: vanne, circuit: cru}
+    PAST01_CRU:  {type: echangeur, equipement: PAST01, circuit: cru,
+                  description: "PAST01 côté lait cru (régénération, chauffage, chambrage)"}
+    FDV:         {type: vanne, equipement: PAST01, circuit: pasteurise,
+                  description: "Vanne de dérivation (FDV) du pasteurisateur"}
+    PAST01_PAST: {type: echangeur, equipement: PAST01, circuit: pasteurise, volume_retenu_L: 40,
+                  description: "PAST01 côté lait pasteurisé (régénération, refroidissement)"}
+    J_CIP:       {type: jonction, circuit: pasteurise, volume_retenu_L: 15,
+                  description: "Raccordement CIP et by-pass sur la ligne de lait pasteurisé"}
+    P02:         {type: pompe, circuit: pasteurise}
+    T02:         {type: cuve, circuit: pasteurise, capacite_L: 10000, niveau: T02.Niveau, talon_L: 100}
+    V12:         {type: vanne, circuit: pasteurise}
+    COND01:      {type: conditionneuse, circuit: pasteurise}
+    CIP01:       {type: source, circuit: cip}
+    P03:         {type: pompe, circuit: cip}
+    V20:         {type: vanne, circuit: cip}
+    V13:         {type: vanne, circuit: cru}
+
+  aretes:
+    # Circuit lait cru
+    - {de: T01, vers: V11, circuit: cru, debit: PAST01.Debit, volume_L: 30, conditions: ["V11.Position == ouverte"]}
+    - {de: V11, vers: P01, circuit: cru, debit: PAST01.Debit, volume_L: 5, conditions: ["P01.Etat == marche"]}
+    - {de: P01, vers: V10, circuit: cru, debit: PAST01.Debit, volume_L: 10, conditions: ["V10.Position == ouverte"]}
+    - {de: V10, vers: PAST01_CRU, circuit: cru, debit: PAST01.Debit, volume_L: 10}
+    - {de: PAST01_CRU, vers: FDV, circuit: cru, debit: PAST01.Debit, volume_L: 60}
+    - {de: FDV, vers: T01, circuit: cru, debit: PAST01.Debit, volume_L: 40, conditions: ["PAST01.FDV_position == divert"]}
+    # Circuit lait pasteurisé
+    - {de: FDV, vers: PAST01_PAST, circuit: pasteurise, debit: PAST01.Debit, volume_L: 5, conditions: ["PAST01.FDV_position == forward"]}
+    - {de: PAST01_PAST, vers: J_CIP, circuit: pasteurise, debit: PAST01.Debit, volume_L: 15, conditions: ["PAST01.FDV_position == forward"]}
+    - {de: J_CIP, vers: P02, circuit: pasteurise, debit: PAST01.Debit, volume_L: 10, conditions: ["PAST01.FDV_position == forward", "P02.Etat == marche"]}
+    - {de: P02, vers: T02, circuit: pasteurise, debit: PAST01.Debit, volume_L: 40, conditions: ["PAST01.FDV_position == forward"]}
+    - {de: T02, vers: V12, circuit: pasteurise, debit: COND01.Debit, volume_L: 10, conditions: ["V12.Position == ouverte"]}
+    - {de: V12, vers: COND01, circuit: pasteurise, debit: COND01.Debit, volume_L: 20, conditions: ["COND01.Etat == marche"]}
+    # Raccordements entre circuits (débit non mesuré)
+    - {de: P01, vers: V13, circuit: cru, volume_L: 5, conditions: ["V13.Position != fermee"]}
+    - {de: V13, vers: J_CIP, circuit: cru, volume_L: 5}
+    - {de: CIP01, vers: P03, circuit: cip, volume_L: 20, conditions: ["P03.Etat == marche"]}
+    - {de: P03, vers: V20, circuit: cip, volume_L: 10}
+    - {de: V20, vers: J_CIP, circuit: cip, volume_L: 2, conditions: ["V20.Position != fermee"]}
+
+  # Voies physiques par lesquelles un autre fluide peut entrer dans le produit.
+  # "vers" = point d'entrée dans le produit ; "conditions" = ce qui doit être vrai
+  # pour que le transfert soit physiquement possible.
+  liaisons:
+    - id: fuite_PHE_PAST01
+      equipement: PAST01
+      types: [fuite_echangeur]
+      de: PAST01_CRU
+      vers: PAST01_PAST
+      danger: "lait cru vers lait pasteurisé (fuite interne de la régénération)"
+      conditions: ["PAST01.P_cru - PAST01.P_pasteurise > 0 ± 0.05"]
+    - id: cip_vers_produit_V20
+      equipement: V20
+      types: [defaillance_vanne_cip, vanne_non_fermee]
+      de: CIP01
+      vers: J_CIP
+      danger: "solution de nettoyage (soude, acide) vers lait pasteurisé"
+      conditions: ["V20.Position != fermee", "P03.Etat == marche", "CIP01.Phase != attente"]
+    - id: bypass_V13
+      equipement: V13
+      types: [connexion_non_prevue, vanne_non_fermee]
+      de: P01
+      vers: J_CIP
+      danger: "lait cru vers lait pasteurisé sans pasteurisation (by-pass)"
+      conditions: ["V13.Position != fermee", "P01.Etat == marche"]
+
+  # Où les lots sont enregistrés : capteur portant l'identifiant de lot, et noeud où il s'applique
+  lots:
+    - {capteur: T02.Lot, point: T02, type: "lot de production (remplissage de T02)"}
+    - {capteur: COND01.Lot, point: COND01, type: "lot conditionné"}
+
+# Paramètres de l'évaluation d'exposition
+exposition:
+  tolerance_donnees_s: 5         # au-delà, une mesure est considérée manquante
+  seuil_volume_L: 1.0            # volume exposé minimal pour "potentiellement exposé"
+  horizon_aval_s: 7200           # suivi du produit après l'isolement (transport, cuves)
+  tolerance_bilan_L: 60          # écart toléré du bilan matière des cuves (capteur de niveau)
+  tolerance_bilan_relative: 0.005  # + 0,5 % du volume entré (précision des débitmètres)
