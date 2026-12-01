@@ -7,7 +7,7 @@ Une alarme n'est pas la preuve d'une contamination : l'incident sert à vérifie
 ## Ouvrir l'incident
 1. Interface web, page « Incidents et lots » : choisir l'événement dans « Événements récents », puis « Ouvrir un incident ». Sinon, déclarer l'incident manuellement.
 2. Renseigner ou corriger la chronologie : début estimé, début au plus tôt si le début est incertain (par exemple dernier test d'intégrité réussi), heure de détection, heure d'isolement.
-3. Isoler la voie avant tout : fermer et consigner la vanne concernée, arrêter le CIP si la vanne V20 est en cause, fermer le by-pass V13. L'isolement est réservé à un opérateur habilité.
+3. Isoler la voie avant tout : fermer et consigner la vanne concernée, arrêter le CIP si la vanne V21 est en cause, fermer le by-pass V13. L'isolement est réservé à un opérateur habilité.
 
 ## Lire le résultat
 - « potentiellement exposé » : du produit ayant traversé le point d'entrée pendant que la voie était ouverte a atteint ce lot, ou se trouvait dans la cuve pendant ce lot. Bloquer le lot et prévenir le responsable qualité.

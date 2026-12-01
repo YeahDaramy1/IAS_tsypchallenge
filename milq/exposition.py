@@ -81,7 +81,7 @@ PARAMETRES_DEFAUT = {
 
 
 # ---------------------------------------------------------------------------
-# Conditions ("V20.Position != fermee", "PAST01.P_cru - PAST01.P_pasteurise > 0 ± 0.05")
+# Conditions ("V21.Position != fermee", "PAST01.P_cru - PAST01.P_pasteurise > 0 ± 0.05")
 # ---------------------------------------------------------------------------
 _RE_CONDITION = re.compile(
     r"^\s*(\w+\.\w+)(?:\s*-\s*(\w+\.\w+))?\s*(==|!=|>=|<=|>|<)\s*([^\s±]+)(?:\s*±\s*([\d.]+))?\s*$")

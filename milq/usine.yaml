@@ -7,11 +7,19 @@ equipements:
   PAST01:
     description: Pasteurisateur HTST
     capteurs:
-      TT_sortie:    {unite: "°C",  valeur: 72.8,  bruit: 0.2,  min: 72.0,  max: 74.0}
+      TT_sortie:    {unite: "°C",  valeur: 72.8,  bruit: 0.15,  min: 72.0,  max: 74.0}
       Debit:        {unite: "L/h", valeur: 12000, bruit: 150,  min: 10000, max: 14000}
       FDV_position: {valeur: "forward"}
       P_cru:        {unite: "bar", valeur: 3.0,   bruit: 0.02}   # côté lait cru de la régénération
       P_pasteurise: {unite: "bar", valeur: 3.6,   bruit: 0.02}   # côté lait pasteurisé (doit rester plus haut)
+      # Échangeur à plaques (section de chauffage) et régénération
+      T_lait_entree:       {unite: "°C",  valeur: 50.0,  bruit: 0.1}
+      T_eau_chaude_entree: {unite: "°C",  valeur: 88.0,  bruit: 0.1}
+      T_eau_chaude_sortie: {unite: "°C",  valeur: 65.0,  bruit: 0.1}
+      Debit_eau_chaude:    {unite: "L/h", valeur: 16200, bruit: 80}
+      dP_lait:             {unite: "kPa", valeur: 60.0,  bruit: 0.8}
+      dP_eau_chaude:       {unite: "kPa", valeur: 40.0,  bruit: 0.8}
+      dP_regeneration:     {unite: "kPa", valeur: 50.0,  bruit: 1.0}
 
   P01:
     description: Pompe lait cru
@@ -26,6 +34,7 @@ equipements:
       Etat:      {valeur: "marche"}
       Vibration: {unite: "mm/s", valeur: 1.4,  bruit: 0.1, min: 0.0,  max: 2.8}
       Courant:   {unite: "A",    valeur: 11.5, bruit: 0.3, min: 10.0, max: 14.0}
+      Debit:     {unite: "L/h",  valeur: 12000, bruit: 150, min: 10000, max: 14000}
 
   P03:
     description: Pompe CIP
@@ -58,11 +67,23 @@ equipements:
       Consigne: {valeur: "fermee"}
       Position: {valeur: "fermee"}
 
-  V20:
+  V21:
     description: Vanne double siège CIP / produit (normalement fermée)
     capteurs:
       Consigne: {valeur: "fermee"}
       Position: {valeur: "fermee"}
+
+  V20:
+    description: Vanne de routage vers la cuve T02 (manœuvres régulières)
+    capteurs:
+      Commande: {unite: "%",   valeur: 0.0}
+      Position: {unite: "%",   valeur: 0.0, bruit: 0.5}
+      Debit:    {unite: "L/h", valeur: 0.0, bruit: 40}
+      # Mesurés par la tête de commande à chaque manœuvre
+      Temps_ouverture: {unite: "s",   valeur: 1.45}
+      Temps_fermeture: {unite: "s",   valeur: 1.45}
+      Debit_ouvert:    {unite: "L/h", valeur: 6000.0}
+      Debit_ferme:     {unite: "L/h", valeur: 16.0}
 
   T01:
     description: Cuve lait cru
@@ -93,6 +114,12 @@ equipements:
       Temperature:  {unite: "°C",    valeur: 20.0, bruit: 0.3, min: 10.0, max: 95.0}
       Conductivite: {unite: "mS/cm", valeur: 0.5,  bruit: 0.05, min: 0.0, max: 200.0}
 
+  LIGNE:
+    description: Mode de fonctionnement de la ligne (production, cip, arret)
+    capteurs:
+      Mode:       {valeur: "production"}
+      Duree_mode: {unite: "s", valeur: 0.0}
+
 # ---------------------------------------------------------------------------
 # Topologie du procédé (module d'évaluation de l'exposition des lots)
 # Graphe orienté : noeuds = équipements ou points du circuit, arêtes = conduites
@@ -122,7 +149,7 @@ topologie:
     COND01:      {type: conditionneuse, circuit: pasteurise}
     CIP01:       {type: source, circuit: cip}
     P03:         {type: pompe, circuit: cip}
-    V20:         {type: vanne, circuit: cip}
+    V21:         {type: vanne, circuit: cip}
     V13:         {type: vanne, circuit: cru}
 
   aretes:
@@ -144,8 +171,8 @@ topologie:
     - {de: P01, vers: V13, circuit: cru, volume_L: 5, conditions: ["V13.Position != fermee"]}
     - {de: V13, vers: J_CIP, circuit: cru, volume_L: 5}
     - {de: CIP01, vers: P03, circuit: cip, volume_L: 20, conditions: ["P03.Etat == marche"]}
-    - {de: P03, vers: V20, circuit: cip, volume_L: 10}
-    - {de: V20, vers: J_CIP, circuit: cip, volume_L: 2, conditions: ["V20.Position != fermee"]}
+    - {de: P03, vers: V21, circuit: cip, volume_L: 10}
+    - {de: V21, vers: J_CIP, circuit: cip, volume_L: 2, conditions: ["V21.Position != fermee"]}
 
   # Voies physiques par lesquelles un autre fluide peut entrer dans le produit.
   # "vers" = point d'entrée dans le produit ; "conditions" = ce qui doit être vrai
@@ -157,14 +184,16 @@ topologie:
       de: PAST01_CRU
       vers: PAST01_PAST
       danger: "lait cru vers lait pasteurisé (fuite interne de la régénération)"
-      conditions: ["PAST01.P_cru - PAST01.P_pasteurise > 0 ± 0.05"]
-    - id: cip_vers_produit_V20
-      equipement: V20
+      # Débit requis : ligne à l'arrêt, les deux pressions retombent à la même valeur et le bruit de mesure
+      # suffirait à simuler une inversion (aucun produit ne circule, donc aucun transfert à évaluer)
+      conditions: ["PAST01.P_cru - PAST01.P_pasteurise > 0 ± 0.05", "PAST01.Debit >= 100"]
+    - id: cip_vers_produit_V21
+      equipement: V21
       types: [defaillance_vanne_cip, vanne_non_fermee]
       de: CIP01
       vers: J_CIP
       danger: "solution de nettoyage (soude, acide) vers lait pasteurisé"
-      conditions: ["V20.Position != fermee", "P03.Etat == marche", "CIP01.Phase != attente"]
+      conditions: ["V21.Position != fermee", "P03.Etat == marche", "CIP01.Phase != attente"]
     - id: bypass_V13
       equipement: V13
       types: [connexion_non_prevue, vanne_non_fermee]

@@ -15,8 +15,8 @@ Il est intégré à la plateforme MilQ existante : topologie dans `usine.yaml`, 
 | Fichier | Nature | Contenu |
 |---|---|---|
 | `exposition.py` | **créé** | Cœur du module : conditions à trois états, topologie, grille temporelle, traçage, volumes, mélange en cuve, attribution et classement des lots, estimation de la chronologie, historique des lots. Point d'entrée : `estimate_affected_batches(...)`. |
-| `usine.yaml` | modifié | Nouveaux équipements : `V13` (by-pass), `V20` (vanne double siège CIP/produit) et `COND01` (conditionneuse). Nouveaux capteurs : `PAST01.P_cru`, `PAST01.P_pasteurise`, `T02.Lot`. Nouvelles sections `topologie` (noeuds, conduites, voies de transfert, points d'enregistrement des lots) et `exposition` (paramètres). |
-| `simulateur.py` | modifié | Planning des lots, avec des arrêts de ligne possibles. Bilan matière de T02 (niveau intégré à partir des débits). Soutirage régulé par COND01. Pressions de la régénération. Trois pannes : `fuite_echangeur_PAST01`, `vanne_V20_non_fermee`, `ouverture_V13`. Fonction `simuler_historique(...)` pour les tests. Le fonctionnement normal est inchangé : production continue, aucune alarme. |
+| `usine.yaml` | modifié | Nouveaux équipements : `V13` (by-pass), `V21` (vanne double siège CIP/produit) et `COND01` (conditionneuse). Nouveaux capteurs : `PAST01.P_cru`, `PAST01.P_pasteurise`, `T02.Lot`. Nouvelles sections `topologie` (noeuds, conduites, voies de transfert, points d'enregistrement des lots) et `exposition` (paramètres). |
+| `simulateur.py` | modifié | Planning des lots, avec des arrêts de ligne possibles. Bilan matière de T02 (niveau intégré à partir des débits). Soutirage régulé par COND01. Pressions de la régénération. Trois pannes : `fuite_echangeur_PAST01`, `vanne_V21_non_fermee`, `ouverture_V13`. Fonction `simuler_historique(...)` pour les tests. Le fonctionnement normal est inchangé : production continue, aucune alarme. |
 | `serveur_laiterie.py` | modifié | Les consignes de **toutes** les vannes sont inscriptibles (avant : liste figée V10/V11/V12). |
 | `regles.py` | modifié | Chaque alarme porte un `code` stable. **Règle 7** : une voie de transfert de la topologie est ouverte (par exemple, pression côté cru supérieure au côté pasteurisé), ce qui déclenche une ANOMALIE invitant à ouvrir un incident. |
 | `historien.py` | modifié | Écrit les alarmes actives (mesure `alarmes`). Ajoute `series()` (séries brutes d'un intervalle), `evenements()` (épisodes d'alarme) et `ecrire_exposition()` (résultats, pour Grafana). |
@@ -24,7 +24,7 @@ Il est intégré à la plateforme MilQ existante : topologie dans `usine.yaml`, 
 | `pages/1_Incidents_et_lots.py` | **créé** | Page « Incidents et lots » de l'interface Streamlit existante, ouverte par `streamlit run app.py`. |
 | `chatbot.py` | modifié | Outil `lots_exposes` et consigne n° 10 : ne jamais dire qu'un lot est contaminé ou sûr. |
 | `grafana/dashboards/laiterie.json` | modifié | Tableau « Exposition des lots — dernière évaluation » et courbes des pressions de la régénération. |
-| `demo.py` | modifié | Étape « vanne CIP V20 ouverte », avec ouverture d'incident. |
+| `demo.py` | modifié | Étape « vanne CIP V21 ouverte », avec ouverture d'incident. |
 | `documents/procedure_incident_exposition.md` | **créé** | Procédure opérateur, indexée par le RAG. |
 | `tests/test_exposition.py` | **créé** | 28 tests sur données simulées. |
 | `README.md` | modifié | Présentation du module, lancement des tests. |
@@ -97,7 +97,7 @@ estimate_affected_batches(incident, process_topology, batch_history, process_mea
 | Liaison | Équipement | Conditions pour qu'un transfert soit physiquement possible |
 |---|---|---|
 | `fuite_PHE_PAST01` | PAST01 | `P_cru − P_pasteurise > 0 ± 0,05 bar` : sens de fuite du cru vers le pasteurisé |
-| `cip_vers_produit_V20` | V20 | V20 pas fermée, P03 en marche, phase CIP différente de « attente » |
+| `cip_vers_produit_V21` | V21 | V21 pas fermée, P03 en marche, phase CIP différente de « attente » |
 | `bypass_V13` | V13 | V13 pas fermée, P01 en marche |
 
 ### Étapes du traçage (pas de 1 s)
@@ -208,22 +208,22 @@ Commande : `python -m unittest discover -s tests -v`. Résultat : **28 tests, 28
 |---|---|---|
 | Fuite PHE pendant la production | `TestFuiteEchangeur` | L0002 potentiellement exposé, chemin `PAST01_PAST → J_CIP → P02 → T02`. 392,8 L exposés à la source, égaux à l'intégrale indépendante du débit mesuré (± 0,5 L). L0001 : aucune exposition. Chronologie estimée à ± 10 s. |
 | Défaillance de la vanne CIP | `TestVanneCIP` | Sur 400 s de vanne ouverte, la voie n'est ouverte que 271 s (phases CIP actives). Volume exposé : 904 L, contre 1 334 L si toute la fenêtre était comptée. Volume égal à l'intégrale sur les seules phases actives. |
-| Vanne défaillante sans voie ouverte | `TestRecouvrementSansVoie` | V12 bloquée : tous les lots sans exposition, explication « recouvrement ». V20 ouverte pendant « attente » CIP : 0 L, L0002 sans exposition alors qu'il recouvre l'incident. Fuite déclarée avec des pressions normales : aucun lot exposé. |
+| Vanne défaillante sans voie ouverte | `TestRecouvrementSansVoie` | V12 bloquée : tous les lots sans exposition, explication « recouvrement ». V21 ouverte pendant « attente » CIP : 0 L, L0002 sans exposition alors qu'il recouvre l'incident. Fuite déclarée avec des pressions normales : aucun lot exposé. |
 | Incident hors production | `test_incident_hors_production` | By-pass V13 ouvert pendant un arrêt (P01 à l'arrêt) : voie fermée, aucun lot exposé. |
-| Incident entre deux lots | `test_incident_entre_deux_lots` | V20 ouverte, CIP actif, ligne à l'arrêt. L0001 sans exposition. L0002 « à vérifier » avec 15,0 L indéterminés (volume retenu de la jonction, chassé à la reprise). 0 L confirmé. |
+| Incident entre deux lots | `test_incident_entre_deux_lots` | V21 ouverte, CIP actif, ligne à l'arrêt. L0001 sans exposition. L0002 « à vérifier » avec 15,0 L indéterminés (volume retenu de la jonction, chassé à la reprise). 0 L confirmé. |
 | Plusieurs lots dans un intervalle | `TestPlusieursLots` | Lots de 120 s : L2, L3 et L4 potentiellement exposés. La somme des volumes des lots est égale au volume à la source (pas de double comptage). |
 | Mélange dans la cuve intermédiaire | `test_melange_dans_la_cuve_intermediaire` | L0003 n'a reçu aucun litre exposé directement, mais T02 en contenait encore 289 L : potentiellement exposé, par mélange. Lots conditionnés : 115 → 70 → 42 L, décroissance par dilution. |
 | Début incertain | `TestIncertitudes` (2 tests) | Début au plus tôt reculé de 600 s, pressions mesurées : L0001 reste sans exposition (la mesure prouve la voie fermée). Même chose sans les pressions : L0001 « à vérifier » (« exposé seulement si… »). |
-| Débit ou état de vanne manquant | `TestIncertitudes` (3 tests) | Débit manquant pendant 30 s : L0002 reste exposé, avec un volume « non calculable » et un minimum indiqué. Débit manquant pendant tout l'incident : « à vérifier », volume `null`. Position de V20 manquante : voie « indéterminée », lots « à vérifier », 0 L confirmé. |
+| Débit ou état de vanne manquant | `TestIncertitudes` (3 tests) | Débit manquant pendant 30 s : L0002 reste exposé, avec un volume « non calculable » et un minimum indiqué. Débit manquant pendant tout l'incident : « à vérifier », volume `null`. Position de V21 manquante : voie « indéterminée », lots « à vérifier », 0 L confirmé. |
 | Information de procédé incomplète | `TestInformationIncomplete` | Équipement absent de la topologie : tous les lots « à vérifier ». Niveau de T02 non déclaré : lots conditionnés « à vérifier » (mélange non calculable), volume `null`. Point de lot inconnu : « à vérifier ». Chronologie incohérente : refusée. |
 | Connexion non prévue | `TestConnexionNonPrevue` | By-pass V13 en production : L0002 potentiellement exposé. Bilan matière de T02 incohérent : écart de 100 L, pour un by-pass réel de 125 L non mesuré. |
 | Règles et API | `TestRegles`, `TestAPI` | Aucune alarme en fonctionnement normal. Alarme `liaison:fuite_PHE_PAST01` en cas d'inversion de pression. Parcours API complet (création, lots, erreur 422) avec InfluxDB simulé. |
 
 **Vérifications hors tests unitaires :**
 
-- **Usine en direct.** OPC UA → API (`/etat`, `/alarmes`) vérifiés avec le serveur réel. La panne `vanne_V20_non_fermee` déclenche l'alarme de position immédiatement. L'alarme `liaison:cip_vers_produit_V20` n'apparaît qu'au démarrage d'une phase CIP active.
+- **Usine en direct.** OPC UA → API (`/etat`, `/alarmes`) vérifiés avec le serveur réel. La panne `vanne_V21_non_fermee` déclenche l'alarme de position immédiatement. L'alarme `liaison:cip_vers_produit_V21` n'apparaît qu'au démarrage d'une phase CIP active.
 - **Page Streamlit.** Rendue et contrôlée visuellement contre l'API, avec un historique simulé à la place d'InfluxDB.
-- **InfluxDB et Grafana (Docker, 1ᵉʳ décembre 2026).** Usine OPC UA + API + InfluxDB 2.10 + Grafana 13.3.1, panne `vanne_V20_non_fermee` pendant 200 s :
+- **InfluxDB et Grafana (Docker, 1ᵉʳ décembre 2026).** Usine OPC UA + API + InfluxDB 2.10 + Grafana 13.3.1, panne `vanne_V21_non_fermee` pendant 200 s :
   - `/evenements` relit trois épisodes : alarme de position pendant 200 s, et alarme de voie pendant les deux seules phases CIP actives (114 s et 25 s) ;
   - incident ouvert depuis l'alarme de position : voie ouverte 140 s sur 200 s ; 466,9 L exposés (≈ 140 s × 3,33 L/s), L0001 et C0001 potentiellement exposés ; aucune donnée manquante ; bilan de T02 cohérent ; réponse en 0,14 s ;
   - incident ouvert depuis l'alarme de voie : chronologie estimée sur InfluxDB conforme à l'épisode ;
@@ -270,3 +270,13 @@ Commande : `python -m unittest discover -s tests -v`. Résultat : **28 tests, 28
 | Qui | Tests automatiques | Responsable qualité, maintenance et production, sur des incidents passés documentés (rétro-analyse) |
 
 **Aucune décision de libération ou de blocage de lot ne doit être prise sur la seule base de ce module.**
+
+## Note sur les noms des vannes (fusion avec la nouvelle version du chatbot)
+
+La nouvelle version de la laiterie virtuelle utilise **V20** pour une vanne de routage vers la cuve T02
+(manœuvres régulières, position en %). Ce module utilisait V20 pour la vanne double siège CIP / produit :
+celle-ci s'appelle désormais **V21** (consigne `fermee` / `ouverte`). Identifiants concernés :
+`V21`, la voie `cip_vers_produit_V21` et la panne `vanne_V21_non_fermee`.
+La voie de fuite de l'échangeur (`fuite_PHE_PAST01`) exige aussi un débit PAST01 d'au moins 100 L/h :
+à l'arrêt, les deux pressions retombent à la même valeur et le bruit de mesure ne doit pas simuler une inversion.
+

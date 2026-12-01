@@ -31,8 +31,7 @@ STATUTS = {POTENTIELLEMENT_EXPOSE, A_VERIFIER, AUCUNE_EXPOSITION}
 
 
 def simuler(secondes, pannes=None, programme=None, programme_cond=None, config=CONFIG, graine=1):
-    random.seed(graine)
-    h = simuler_historique(config, secondes, pannes, programme, programme_cond, debut=T0)
+    h = simuler_historique(config, secondes, pannes, programme, programme_cond, debut=T0, graine=graine)
     return h, lots_depuis_mesures(config["topologie"], h)
 
 
@@ -76,9 +75,9 @@ def verifier_conservation(test, r, tolerance=1.0):
 
 class TestConditions(unittest.TestCase):
     def test_tri_etat(self):
-        self.assertTrue(evaluer_condition("V20.Position != fermee", {"V20.Position": "ouverte"}))
-        self.assertFalse(evaluer_condition("V20.Position != fermee", {"V20.Position": "fermee"}))
-        self.assertIsNone(evaluer_condition("V20.Position != fermee", {}))
+        self.assertTrue(evaluer_condition("V21.Position != fermee", {"V21.Position": "ouverte"}))
+        self.assertFalse(evaluer_condition("V21.Position != fermee", {"V21.Position": "fermee"}))
+        self.assertIsNone(evaluer_condition("V21.Position != fermee", {}))
         c = "PAST01.P_cru - PAST01.P_pasteurise > 0 ± 0.05"
         self.assertTrue(evaluer_condition(c, {"PAST01.P_cru": 3.0, "PAST01.P_pasteurise": 2.6}))
         self.assertFalse(evaluer_condition(c, {"PAST01.P_cru": 3.0, "PAST01.P_pasteurise": 3.6}))
@@ -87,15 +86,13 @@ class TestConditions(unittest.TestCase):
 
 class TestRegles(unittest.TestCase):
     def test_fonctionnement_normal_sans_alarme(self):
-        random.seed(3)
-        u = Usine(CONFIG)
+        u = Usine(CONFIG, graine=3)
         for _ in range(300):
             u.pas(set())
             self.assertEqual(evaluer(CONFIG, u.mesures(), 0), [])
 
     def test_inversion_de_pression_declenche_une_alarme_codee(self):
-        random.seed(3)
-        u = Usine(CONFIG)
+        u = Usine(CONFIG, graine=3)
         for _ in range(60):
             u.pas({"fuite_echangeur_PAST01"})
         codes = {a["code"] for a in evaluer(CONFIG, u.mesures(), 0)}
@@ -164,12 +161,12 @@ class TestFuiteEchangeur(unittest.TestCase):
 
 
 class TestVanneCIP(unittest.TestCase):
-    """Vanne CIP/produit V20 qui ne se ferme pas pendant la production."""
+    """Vanne CIP/produit V21 qui ne se ferme pas pendant la production."""
 
     @classmethod
     def setUpClass(cls):
-        cls.h, cls.lots = simuler(2400, lambda s: {"vanne_V20_non_fermee"} if 1000 <= s < 1400 else set())
-        cls.r = evaluer_inc(cls.h, cls.lots, type="defaillance_vanne_cip", equipement="V20",
+        cls.h, cls.lots = simuler(2400, lambda s: {"vanne_V21_non_fermee"} if 1000 <= s < 1400 else set())
+        cls.r = evaluer_inc(cls.h, cls.lots, type="defaillance_vanne_cip", equipement="V21",
                             debut_estime=1000, detection=1001, isolation=1400)
 
     def test_exposition_seulement_pendant_les_phases_cip_actives(self):
@@ -206,8 +203,8 @@ class TestRecouvrementSansVoie(unittest.TestCase):
         debut = next(s for s in range(600, 1150) if all(x not in actives for x in range(s, s + 40)))
         fin = debut + 30
         self.assertTrue(all(s not in phases_cip(h) for s in range(debut, fin + 1)))
-        h, lots = simuler(1500, lambda s: {"vanne_V20_non_fermee"} if debut <= s < fin else set())
-        r = evaluer_inc(h, lots, type="vanne_non_fermee", equipement="V20",
+        h, lots = simuler(1500, lambda s: {"vanne_V21_non_fermee"} if debut <= s < fin else set())
+        r = evaluer_inc(h, lots, type="vanne_non_fermee", equipement="V21",
                         debut_estime=debut, detection=debut + 1, isolation=fin)
         lots_r = par_lot(r)
         self.assertEqual(lots_r["L0002"]["statut"], AUCUNE_EXPOSITION)   # le lot recouvre l'incident
@@ -233,11 +230,11 @@ class TestHorsProductionEtEntreLots(unittest.TestCase):
         self.assertEqual(r["liaisons"][0]["etat"], "fermée")
 
     def test_incident_entre_deux_lots(self):
-        # V20 ouverte pendant l'arrêt, CIP actif : la ligne immobile reçoit la solution ;
+        # V21 ouverte pendant l'arrêt, CIP actif : la ligne immobile reçoit la solution ;
         # le lot suivant chasse le volume retenu au point d'entrée -> à vérifier (et pas plus)
-        h, lots = simuler(1700, lambda s: {"vanne_V20_non_fermee"} if 650 <= s < 980 else set(), self.PROGRAMME)
+        h, lots = simuler(1700, lambda s: {"vanne_V21_non_fermee"} if 650 <= s < 980 else set(), self.PROGRAMME)
         self.assertTrue(any(650 <= s < 980 for s in phases_cip(h)))
-        r = evaluer_inc(h, lots, type="defaillance_vanne_cip", equipement="V20",
+        r = evaluer_inc(h, lots, type="defaillance_vanne_cip", equipement="V21",
                         debut_estime=650, detection=651, isolation=980)
         lots_r = par_lot(r)
         self.assertEqual(lots_r["L0001"]["statut"], AUCUNE_EXPOSITION)
@@ -319,9 +316,9 @@ class TestIncertitudes(unittest.TestCase):
         self.assertEqual(r["volume_expose_source"]["confirme_L"], 0.0)
 
     def test_position_de_vanne_manquante(self):
-        h, lots = simuler(2000, lambda s: {"vanne_V20_non_fermee"} if 1000 <= s < 1300 else set())
-        h = retirer(h, "V20.Position", 990, 1310)
-        r = evaluer_inc(h, lots, type="defaillance_vanne_cip", equipement="V20",
+        h, lots = simuler(2000, lambda s: {"vanne_V21_non_fermee"} if 1000 <= s < 1300 else set())
+        h = retirer(h, "V21.Position", 990, 1310)
+        r = evaluer_inc(h, lots, type="defaillance_vanne_cip", equipement="V21",
                         debut_estime=1000, detection=1001, isolation=1300)
         lots_r = par_lot(r)
         self.assertEqual(lots_r["L0002"]["statut"], A_VERIFIER)
