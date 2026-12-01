@@ -43,7 +43,7 @@ async def main():
             noeuds[(nom_equip, nom_capteur)] = noeud
 
     # Les consignes des vannes peuvent être modifiées par un client
-    for vanne in ("V10", "V11", "V12"):
+    for vanne in usine.vannes:
         await noeuds[(vanne, "Consigne")].set_writable()
 
     # 3) Un objet "Simulation" pour déclencher des pannes depuis l'extérieur
@@ -62,7 +62,7 @@ async def main():
             if pannes != pannes_avant:
                 print(f"Pannes actives : {', '.join(sorted(pannes)) or 'aucune'}")
                 pannes_avant = pannes
-            for vanne in ("V10", "V11", "V12"):
+            for vanne in usine.vannes:
                 usine.etat[(vanne, "Consigne")] = await noeuds[(vanne, "Consigne")].read_value()
 
             # 5) Faire avancer la physique d'une seconde, puis publier les mesures

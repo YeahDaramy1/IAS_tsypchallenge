@@ -4,6 +4,9 @@ Historien de la laiterie : enregistre les mesures dans InfluxDB et les relit.
 - ecrire(...)      : appelé par l'API chaque seconde (mesures, statuts, nombre d'alarmes)
 - historique(...)  : résumé de l'évolution d'un capteur sur les N dernières minutes,
                      utilisé par le chatbot pour répondre à "depuis quand ?" / "ça monte ?"
+- series(...)      : séries brutes de capteurs sur un intervalle (module exposition des lots)
+- evenements(...)  : épisodes d'alarmes (début, fin, code) relus dans l'historique
+- ecrire_exposition(...) : résultat d'une évaluation d'exposition (affiché dans Grafana)
 
 InfluxDB tourne dans Docker (docker compose up -d). Si InfluxDB est arrêté,
 l'API continue de fonctionner normalement : seul l'historique est indisponible.
@@ -56,6 +59,13 @@ def ecrire(config, mesures, alarmes, statuts, ml=None):
                   .field("nb_anomalies", sum(1 for a in alarmes if a["niveau"] == "ANOMALIE"))
                   .field("nb_alertes", sum(1 for a in alarmes if a["niveau"] == "ALERTE"))
                   .time(maintenant))
+
+    # Alarmes actives (une ligne par seconde et par alarme) : permettent de retrouver
+    # les épisodes d'alarme et d'ouvrir un incident a posteriori
+    for a in alarmes:
+        points.append(Point("alarmes").tag("equipement", a["equipement"]).tag("code", a.get("code", "autre"))
+                      .field("niveau", NIVEAUX[a["niveau"]]).field("message", a["message"])
+                      .time(maintenant))
 
     if ml and ml.get("score") is not None:
         points.append(Point("ml").tag("equipement", "P01")
@@ -160,3 +170,89 @@ from(bucket: "{INFLUX_BUCKET}")
     points = [(enr.get_time(), enr.get_value()) for table in tables for enr in table.records]
     points.sort(key=lambda p: p[0])
     return analyser(points, reglage)
+
+
+# ---------------------------------------------------------------------------
+# Module d'exposition des lots
+# ---------------------------------------------------------------------------
+def _rfc3339(t):
+    return datetime.fromtimestamp(float(t), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def series(debut, fin, capteurs=None):
+    """
+    Séries brutes de capteurs entre debut et fin (secondes epoch) :
+    {"EQUIP.Capteur": [(horodatage_s, valeur), ...]}. capteurs = liste "EQUIP.Capteur" ou None (tous).
+    """
+    filtre = ""
+    if capteurs:
+        equipements = sorted({c.split(".")[0] for c in capteurs})
+        filtre = " and (" + " or ".join(f'r.equipement == "{e}"' for e in equipements) + ")"
+    requete = f'''
+from(bucket: "{INFLUX_BUCKET}")
+  |> range(start: {_rfc3339(debut)}, stop: {_rfc3339(fin + 1)})
+  |> filter(fn: (r) => r._measurement == "capteurs"{filtre})
+  |> keep(columns: ["_time", "_field", "_value", "equipement"])
+'''
+    resultat = {}
+    for table in _connexion().query_api().query(requete, org=INFLUX_ORG):
+        for enr in table.records:
+            cle = f"{enr.values['equipement']}.{enr.get_field()}"
+            if capteurs and cle not in capteurs:
+                continue
+            resultat.setdefault(cle, []).append((enr.get_time().timestamp(), enr.get_value()))
+    for points in resultat.values():
+        points.sort(key=lambda p: p[0])
+    return resultat
+
+
+def evenements(minutes=120, ecart_max_s=5):
+    """Épisodes d'alarme : suites de secondes où une même alarme (équipement + code) est active."""
+    requete = f'''
+from(bucket: "{INFLUX_BUCKET}")
+  |> range(start: -{int(minutes)}m)
+  |> filter(fn: (r) => r._measurement == "alarmes" and r._field == "message")
+'''
+    lignes = []
+    for table in _connexion().query_api().query(requete, org=INFLUX_ORG):
+        for enr in table.records:
+            lignes.append((enr.values["equipement"], enr.values["code"], enr.get_time().timestamp(),
+                           enr.get_value()))
+    lignes.sort()
+    episodes, courant = [], None
+    for equip, code, t, message in lignes:
+        if courant and (equip, code) == (courant["equipement"], courant["code"]) \
+                and t - courant["fin"] <= ecart_max_s:
+            courant["fin"] = t
+            continue
+        if courant:
+            episodes.append(courant)
+        courant = {"equipement": equip, "code": code, "debut": t, "fin": t, "message": message}
+    if courant:
+        episodes.append(courant)
+    maintenant = datetime.now(timezone.utc).timestamp()
+    for e in episodes:
+        e["en_cours"] = maintenant - e["fin"] <= 3 * ecart_max_s
+    episodes.sort(key=lambda e: e["debut"], reverse=True)
+    return episodes
+
+
+CODES_STATUT = {"aucune exposition identifiée": 0, "à vérifier": 1, "potentiellement exposé": 2}
+
+
+def ecrire_exposition(incident_id, resultat):
+    """Enregistre le statut et le volume de chaque lot évalué (tableau Grafana)."""
+    maintenant = datetime.now(timezone.utc)
+    points = []
+    for lot in resultat.get("lots", []):
+        p = (Point("exposition").tag("incident", incident_id).tag("lot", lot["lot"])
+             .field("statut", lot["statut"]).field("code_statut", CODES_STATUT[lot["statut"]])
+             .field("equipement", lot["equipement"]).field("point", lot.get("point") or "")
+             .field("explication", lot["explication"][:500]).time(maintenant))
+        if lot.get("volume_expose_L") is not None:
+            p = p.field("volume_expose_L", float(lot["volume_expose_L"]))
+        if lot.get("volume_present_en_cuve_L") is not None:
+            p = p.field("volume_present_en_cuve_L", float(lot["volume_present_en_cuve_L"]))
+        points.append(p)
+    if points:
+        _connexion().write_api(write_options=SYNCHRONOUS).write(bucket=INFLUX_BUCKET, record=points)

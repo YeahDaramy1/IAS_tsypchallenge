@@ -8,19 +8,28 @@ Lancer :  uvicorn api:app --reload
 Docs   :  http://127.0.0.1:8000/docs
 """
 import asyncio
+import json
+import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Literal, Optional
 
 import yaml
 from asyncua import Client
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
+import exposition
 import historien
 from detecteur_ml import DetecteurP01
 from regles import evaluer, statut_equipement
 
 URL_OPCUA = "opc.tcp://localhost:4840/laiterie/"
 FICHIER_USINE = "usine.yaml"
+FICHIER_INCIDENTS = Path("incidents.json")
 DONNEES_TROP_VIEILLES = 5   # secondes
 
 with open(FICHIER_USINE, encoding="utf-8") as f:
@@ -204,3 +213,225 @@ def historique_capteur(nom: str, capteur: str, minutes: int = 15):
         raise HTTPException(status_code=503, detail=f"Historique indisponible ({type(e).__name__}). "
                             "InfluxDB est-il lancé ? (docker compose up -d)")
     return {"equipement": nom, "capteur": capteur, "minutes": minutes, **resume}
+
+
+# ---------------------------------------------------------------------------
+# Incidents et exposition des lots (module exposition.py)
+# ---------------------------------------------------------------------------
+TOPOLOGIE = CONFIG.get("topologie", {})
+PARAMETRES_EXPOSITION = CONFIG.get("exposition", {})
+RECUL_LOTS_S = 6 * 3600       # on relit les identifiants de lot plus tôt, pour connaître le début des lots
+_verrou_incidents = threading.Lock()
+
+
+class IncidentEntree(BaseModel):
+    type: Literal[tuple(exposition.TYPES_INCIDENT)] = Field(
+        "autre", description="fuite_echangeur, defaillance_vanne_cip, vanne_non_fermee, connexion_non_prevue, autre")
+    equipement: str = Field(..., description="Équipement en défaut, par exemple PAST01, V20, V13")
+    debut_estime: Optional[datetime] = Field(None, description="Début estimé du défaut")
+    debut_au_plus_tot: Optional[datetime] = Field(None, description="Début le plus précoce possible (début incertain)")
+    detection: Optional[datetime] = Field(None, description="Heure de détection")
+    isolation: Optional[datetime] = Field(None, description="Heure d'isolement ; vide = non isolé")
+    description: str = ""
+    source: Optional[dict] = None
+
+
+class IncidentModification(BaseModel):
+    debut_estime: Optional[datetime] = None
+    debut_au_plus_tot: Optional[datetime] = None
+    detection: Optional[datetime] = None
+    isolation: Optional[datetime] = None
+    description: Optional[str] = None
+
+
+class EvenementEntree(BaseModel):
+    equipement: str
+    code: str
+    debut: float = Field(..., description="Début de l'épisode d'alarme (epoch s), tel que renvoyé par /evenements")
+    fin: Optional[float] = None
+    en_cours: bool = False
+
+
+def _epoch(d):
+    return d.timestamp() if d is not None else None
+
+
+def _charger_incidents():
+    if not FICHIER_INCIDENTS.exists():
+        return {}
+    return json.loads(FICHIER_INCIDENTS.read_text(encoding="utf-8"))
+
+
+def _sauver_incident(inc):
+    with _verrou_incidents:
+        incidents = _charger_incidents()
+        incidents[inc["id"]] = inc
+        FICHIER_INCIDENTS.write_text(json.dumps(incidents, ensure_ascii=False, indent=1), encoding="utf-8")
+    return inc
+
+
+def _incident(incident_id):
+    inc = _charger_incidents().get(incident_id)
+    if inc is None:
+        raise HTTPException(status_code=404, detail=f"Incident inconnu : {incident_id}")
+    return inc
+
+
+def _capteurs_topologie():
+    """Capteurs utilisés par la topologie (conditions, débits, niveaux, lots)."""
+    capteurs = set()
+    for a in TOPOLOGIE.get("aretes", []):
+        if a.get("debit"):
+            capteurs.add(a["debit"])
+        for c in a.get("conditions") or []:
+            capteurs.update(exposition.capteurs_condition(c))
+    for l in TOPOLOGIE.get("liaisons", []):
+        for c in l["conditions"]:
+            capteurs.update(exposition.capteurs_condition(c))
+    for n in TOPOLOGIE.get("noeuds", {}).values():
+        if n.get("niveau"):
+            capteurs.add(n["niveau"])
+    return capteurs
+
+
+def _lire_donnees(debut, fin):
+    """Mesures du procédé et historique des lots, relus dans InfluxDB."""
+    lots_capteurs = [l["capteur"] for l in TOPOLOGIE.get("lots", [])]
+    try:
+        mesures = historien.series(debut - 60, fin, sorted(_capteurs_topologie()))
+        mesures_lots = historien.series(debut - RECUL_LOTS_S, fin, lots_capteurs)
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Historique indisponible ({type(e).__name__}). "
+                            "InfluxDB est-il lancé ? (docker compose up -d)")
+    lots = exposition.lots_depuis_mesures(TOPOLOGIE, mesures_lots,
+                                          PARAMETRES_EXPOSITION.get("tolerance_donnees_s", 5))
+    return mesures, lots
+
+
+def evaluer_incident(inc):
+    """Lit InfluxDB autour de l'incident et applique estimate_affected_batches."""
+    debut = min(t for t in (inc.get("debut_au_plus_tot"), inc.get("debut_estime"), inc.get("detection"))
+                if t is not None)
+    fin_suivi = (inc.get("isolation") or time.time()) + PARAMETRES_EXPOSITION.get("horizon_aval_s", 7200)
+    mesures, lots = _lire_donnees(debut, min(fin_suivi, time.time()))
+    try:
+        return exposition.estimate_affected_batches(inc, TOPOLOGIE, lots, mesures, PARAMETRES_EXPOSITION)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@app.get("/topologie")
+def topologie():
+    """Topologie du procédé utilisée pour le traçage : noeuds, conduites, voies de transfert, lots."""
+    return {**TOPOLOGIE, "problemes": exposition.Topologie(TOPOLOGIE).problemes(),
+            "types_incident": exposition.TYPES_INCIDENT}
+
+
+@app.get("/evenements")
+def liste_evenements(minutes: int = 120):
+    """Épisodes d'alarme récents (relus dans InfluxDB) : point de départ pour ouvrir un incident."""
+    try:
+        episodes = historien.evenements(max(1, min(minutes, 7 * 24 * 60)))
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Historique indisponible ({type(e).__name__}).")
+    for e in episodes:
+        e["debut_iso"], e["fin_iso"] = exposition.iso(e["debut"]), exposition.iso(e["fin"])
+    return episodes
+
+
+@app.get("/incidents")
+def liste_incidents():
+    return sorted(_charger_incidents().values(), key=lambda i: i.get("cree_le", 0), reverse=True)
+
+
+@app.post("/incidents")
+def creer_incident(entree: IncidentEntree):
+    """Déclare un incident (début estimé, début au plus tôt, détection, isolement)."""
+    inc = {"id": uuid.uuid4().hex[:8], "cree_le": time.time(), "type": entree.type,
+           "equipement": entree.equipement.upper(), "description": entree.description,
+           "debut_estime": _epoch(entree.debut_estime), "debut_au_plus_tot": _epoch(entree.debut_au_plus_tot),
+           "detection": _epoch(entree.detection), "isolation": _epoch(entree.isolation),
+           "source": entree.source or {"origine": "déclaration manuelle"}, "remarques": []}
+    try:
+        exposition.normaliser_incident(inc)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return _sauver_incident(inc)
+
+
+@app.post("/incidents/depuis-evenement")
+def incident_depuis_evenement(ev: EvenementEntree):
+    """Ouvre un incident à partir d'un épisode d'alarme ; la chronologie est estimée sur les mesures."""
+    equip = ev.equipement.upper()
+    inc = {"id": uuid.uuid4().hex[:8], "cree_le": time.time(), "equipement": equip, "type": "autre",
+           "description": f"Ouvert depuis l'alarme {ev.code} de {equip}", "detection": ev.debut,
+           "debut_estime": ev.debut, "debut_au_plus_tot": None,
+           "isolation": None if ev.en_cours else ev.fin,
+           "source": {"origine": "alarme", "code": ev.code}, "remarques": []}
+    if ev.code.startswith("liaison:"):
+        liaison_id = ev.code.split(":", 1)[1]
+        liaison = next((l for l in TOPOLOGIE.get("liaisons", []) if l["id"] == liaison_id), None)
+        if liaison is None:
+            raise HTTPException(status_code=404, detail=f"Voie inconnue : {liaison_id}")
+        inc["type"] = (liaison.get("types") or ["autre"])[0]
+        inc["equipement"] = liaison["equipement"]
+        mesures, _ = _lire_donnees(ev.debut - 3600, time.time())
+        chrono = exposition.estimer_chronologie(TOPOLOGIE, mesures, liaison_id, ev.debut,
+                                                PARAMETRES_EXPOSITION.get("tolerance_donnees_s", 5))
+        inc.update(debut_estime=chrono["debut_estime"], debut_au_plus_tot=chrono["debut_au_plus_tot"],
+                   isolation=None if ev.en_cours else chrono["isolation"] or ev.fin,
+                   remarques=chrono["remarques"])
+    elif ev.code == "vanne_position":
+        try:
+            consignes = historien.series(ev.debut - 60, ev.debut + 5, [f"{equip}.Consigne"])
+        except Exception:
+            consignes = {}
+        consignes = [v for _, v in consignes.get(f"{equip}.Consigne", [])]
+        if consignes and consignes[-1] == "fermee":
+            inc["type"] = "vanne_non_fermee"
+        inc["remarques"].append("Début estimé = apparition de l'alarme (la position est relue chaque seconde).")
+    return _sauver_incident(inc)
+
+
+@app.patch("/incidents/{incident_id}")
+def modifier_incident(incident_id: str, modif: IncidentModification):
+    """Corrige la chronologie d'un incident (par exemple : heure d'isolement)."""
+    inc = _incident(incident_id)
+    for champ, valeur in modif.model_dump(exclude_unset=True).items():
+        inc[champ] = _epoch(valeur) if isinstance(valeur, datetime) else valeur
+    try:
+        exposition.normaliser_incident(inc)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return _sauver_incident(inc)
+
+
+@app.get("/incidents/{incident_id}")
+def un_incident(incident_id: str):
+    return _incident(incident_id)
+
+
+@app.get("/incidents/{incident_id}/lots")
+def lots_exposes(incident_id: str):
+    """Lots potentiellement exposés, à vérifier ou sans exposition identifiée, avec volumes et raisonnement."""
+    inc = _incident(incident_id)
+    resultat = evaluer_incident(inc)
+    resultat["incident"]["id"] = incident_id
+    try:
+        historien.ecrire_exposition(incident_id, resultat)
+    except Exception:
+        pass   # Grafana ne sera pas à jour, mais le résultat reste valable
+    return resultat
+
+
+@app.post("/exposition/evaluer")
+def evaluer_sans_enregistrer(entree: IncidentEntree):
+    """Évalue un incident hypothétique sans l'enregistrer (même calcul que /incidents/{id}/lots)."""
+    inc = {"type": entree.type, "equipement": entree.equipement.upper(),
+           "debut_estime": _epoch(entree.debut_estime), "debut_au_plus_tot": _epoch(entree.debut_au_plus_tot),
+           "detection": _epoch(entree.detection), "isolation": _epoch(entree.isolation)}
+    try:
+        exposition.normaliser_incident(inc)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return evaluer_incident(inc)

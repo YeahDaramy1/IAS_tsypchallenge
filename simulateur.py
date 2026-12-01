@@ -28,13 +28,40 @@ PANNES_CONNUES = {
     "cip_soude_froide": "Pendant la phase soude, la température du CIP reste sous 70 °C",
     "derive_lente_P01": "Usure progressive de P01 : vibration et courant montent lentement, "
                         "sans dépasser les seuils (détectable seulement par le modèle statistique)",
+    "fuite_echangeur_PAST01": "Fuite interne de la régénération de PAST01, avec pression côté "
+                              "lait pasteurisé tombée sous la pression côté lait cru",
+    "vanne_V20_non_fermee": "La vanne double siège CIP/produit V20 reste ouverte alors que "
+                            "la consigne demande 'fermee'",
+    "ouverture_V13": "Ouverture intempestive du by-pass V13 : connexion non prévue entre "
+                     "lait cru et lait pasteurisé",
 }
+
+# Lots : en fonctionnement continu, un nouveau lot démarre toutes les DUREE_LOT secondes
+DUREE_LOT = 600
+DUREE_LOT_CONDITIONNEMENT = 600
+DEBIT_BYPASS_V13 = 1500       # L/h passant par V13 ouverte (non mesuré : aucun débitmètre)
+
+
+def _lot_planifie(programme, seconde, prefixe, duree_defaut):
+    """
+    Lot actif à la seconde donnée.
+    programme : None (lots continus de duree_defaut s) ou liste de (duree_s, id_lot ou None).
+    None = pas de production pendant ce créneau. Après la fin de la liste : pas de production.
+    """
+    if programme is None:
+        return f"{prefixe}{seconde // duree_defaut + 1:04d}"
+    debut = 0
+    for duree, lot in programme:
+        if seconde < debut + duree:
+            return lot
+        debut += duree
+    return None
 
 DUREE_DERIVE = 180   # secondes pour que la dérive lente atteigne son maximum
 
 
 class Usine:
-    def __init__(self, config):
+    def __init__(self, config, programme=None, programme_conditionnement=None):
         # Réglages de chaque capteur, lus depuis usine.yaml
         self.reglages = {}
         # État "réel" de l'usine, sans bruit de mesure
@@ -49,6 +76,14 @@ class Usine:
         self.phase_cip = len(PHASES_CIP) - 1
         self.temps_dans_phase = 0
         self.secondes_derive = 0
+
+        # Planning des lots (None = lots continus) et horloge de la simulation
+        self.programme = programme
+        self.programme_conditionnement = programme_conditionnement
+        self.seconde = 0
+        self.vannes = [nom for nom, eq in config["equipements"].items() if "Consigne" in eq["capteurs"]]
+        t02 = config.get("topologie", {}).get("noeuds", {}).get("T02", {})
+        self.capacite_T02 = t02.get("capacite_L", 10000)
 
     def _approcher(self, cle, cible, vitesse):
         """La valeur se rapproche de sa cible petit à petit (comme une vraie température)."""
@@ -65,13 +100,21 @@ class Usine:
     def pas(self, pannes):
         """Fait avancer la simulation d'une seconde. `pannes` = ensemble des pannes actives."""
         e = self.etat
+        lot = _lot_planifie(self.programme, self.seconde, "L", DUREE_LOT)
+        production = lot is not None
+        self.seconde += 1
 
         # --- Pompe P01 (alimente le pasteurisateur) ---
         # Dérive lente : progresse de 0 à 1 en DUREE_DERIVE secondes, puis reste au maximum
         self.secondes_derive = self.secondes_derive + 1 if "derive_lente_P01" in pannes else 0
         usure = min(self.secondes_derive / DUREE_DERIVE, 1.0)
 
-        if "cavitation_P01" in pannes:
+        if not production:
+            # Pas de lot planifié : la ligne de pasteurisation est arrêtée
+            self._approcher(("P01", "Vibration"), 0.0, 0.5)
+            self._approcher(("P01", "Courant"), 0.0, 0.5)
+            debit_cible = 0
+        elif "cavitation_P01" in pannes:
             self._approcher(("P01", "Vibration"), 6.5, 0.2)
             e[("P01", "Courant")] = 10.0 + random.uniform(-1.5, 1.5)   # courant qui oscille
             debit_cible = 9000
@@ -85,14 +128,51 @@ class Usine:
         temp_cible = 70.5 if "refroidissement_PAST01" in pannes else 72.8
         self._approcher(("PAST01", "TT_sortie"), temp_cible, 0.1)
         self._approcher(("PAST01", "Debit"), debit_cible, 0.2)
+        if not production and e[("PAST01", "Debit")] < 50:
+            e[("PAST01", "Debit")] = 0.0
+        e[("P01", "Etat")] = "marche" if production else "arret"
+        e[("P02", "Etat")] = "marche" if production else "arret"
+        if not production:
+            self._approcher(("P02", "Vibration"), 0.0, 0.5)
+            self._approcher(("P02", "Courant"), 0.0, 0.5)
+        else:
+            self._approcher(("P02", "Vibration"), 1.4, 0.3)
+            self._approcher(("P02", "Courant"), 11.5, 0.3)
+        # Pressions de la régénération : le côté pasteurisé doit rester plus haut que le côté cru
+        p_past = 2.6 if "fuite_echangeur_PAST01" in pannes else 3.6
+        self._approcher(("PAST01", "P_cru"), 3.0 if production else 0.2, 0.3)
+        self._approcher(("PAST01", "P_pasteurise"), p_past if production else 0.2, 0.3)
         # Règle de sécurité réelle : sous 72 °C, la vanne FDV renvoie le lait en arrière
         e[("PAST01", "FDV_position")] = "forward" if e[("PAST01", "TT_sortie")] >= 72.0 else "divert"
 
         # --- Vannes : la position suit la consigne, sauf si la vanne est bloquée ---
-        for vanne in ("V10", "V11", "V12"):
+        for vanne in self.vannes:
             e[(vanne, "Position")] = e[(vanne, "Consigne")]
         if "vanne_bloquee_V12" in pannes:
             e[("V12", "Position")] = "fermee"
+        if "vanne_V20_non_fermee" in pannes and ("V20", "Position") in e:
+            e[("V20", "Position")] = "ouverte"
+        if "ouverture_V13" in pannes and ("V13", "Position") in e:
+            e[("V13", "Position")] = "ouverte"
+
+        # --- Cuve T02 et conditionneuse : bilan matière ---
+        if ("T02", "Lot") in e:
+            e[("T02", "Lot")] = lot or ""
+            q_in = e[("PAST01", "Debit")] if e[("PAST01", "FDV_position")] == "forward" else 0.0
+            if production and e.get(("V13", "Position")) == "ouverte":
+                q_in += DEBIT_BYPASS_V13
+            niveau = e[("T02", "Niveau")]
+            if e[("V12", "Position")] == "ouverte" and niveau > 5:
+                # Régulation de niveau : la conditionneuse soutire plus quand la cuve est haute
+                q_out = min(max(12000 + 3000 * (niveau - 40) / 10, 0.0), 15000.0)
+            else:
+                q_out = 0.0
+            e[("COND01", "Etat")] = "marche" if q_out > 0 else "arret"
+            e[("COND01", "Debit")] = q_out
+            e[("COND01", "Lot")] = _lot_planifie(self.programme_conditionnement, self.seconde - 1,
+                                                 "C", DUREE_LOT_CONDITIONNEMENT) or ""
+            e[("T02", "Niveau")] = min(max(niveau + (q_in - q_out) / 3600 / self.capacite_T02 * 100,
+                                           0.0), 100.0)
 
         # --- Cuves ---
         temp_t01 = 12.0 if "cuve_chaude_T01" in pannes else 4.0
@@ -128,3 +208,20 @@ class Usine:
             else:
                 resultat[cle] = valeur
         return resultat
+
+
+def simuler_historique(config, secondes, pannes=None, programme=None, programme_conditionnement=None,
+                       debut=0.0):
+    """
+    Fait tourner l'usine hors ligne et renvoie l'historique des mesures, au même format que
+    celui relu dans InfluxDB : {"EQUIP.Capteur": [(horodatage_s, valeur), ...]}.
+    pannes : fonction seconde -> ensemble des pannes actives (ou None).
+    Utilisé par les tests du module d'exposition des lots.
+    """
+    usine = Usine(config, programme, programme_conditionnement)
+    historique = {}
+    for s in range(secondes):
+        usine.pas(pannes(s) if pannes else set())
+        for (equip, capteur), valeur in usine.mesures().items():
+            historique.setdefault(f"{equip}.{capteur}", []).append((debut + s, valeur))
+    return historique

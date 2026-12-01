@@ -141,8 +141,40 @@ def historique(equipement: str, capteur: str, minutes: int = 15) -> str:
     return _appeler_api(f"/historique/{equipement}/{capteur}?minutes={int(minutes)}")
 
 
+def lots_exposes(incident_id: str = "") -> str:
+    """
+    Donne les lots potentiellement exposés après un incident (fuite d'échangeur, vanne CIP,
+    connexion non prévue...) : statut de chaque lot, volume exposé et raisonnement.
+    À utiliser pour "quels lots sont touchés ?", "quel volume ?", "le lot L0002 est-il concerné ?".
+
+    Args:
+        incident_id: identifiant de l'incident ; vide = le dernier incident ouvert
+
+    Returns:
+        L'évaluation d'exposition au format JSON
+    """
+    if not incident_id:
+        incidents = json.loads(_appeler_api("/incidents"))
+        if not isinstance(incidents, list) or not incidents:
+            return json.dumps({"resultat": "Aucun incident ouvert. Un opérateur doit ouvrir un incident "
+                                           "(page Incidents et lots)."}, ensure_ascii=False)
+        incident_id = incidents[0]["id"]
+    r = json.loads(_appeler_api(f"/incidents/{incident_id}/lots"))
+    if not isinstance(r, dict) or "lots" not in r:
+        return json.dumps(r, ensure_ascii=False)
+    return json.dumps({
+        "incident": incident_id, "equipement": r["incident"]["equipement"], "chronologie": r["chronologie"],
+        "avertissement": r["avertissement"], "resume": r["resume"],
+        "volume_expose_source": r.get("volume_expose_source"),
+        "lots": [{k: l[k] for k in ("lot", "statut", "volume_expose_L", "explication")}
+                 for l in r["lots"] if l["statut"] != "aucune exposition identifiée"],
+        "incertitudes": r.get("incertitudes", []),
+    }, ensure_ascii=False)
+
+
 OUTILS = {"etat_usine": etat_usine, "etat_equipement": etat_equipement,
-          "chercher_procedure": chercher_procedure, "historique": historique}
+          "chercher_procedure": chercher_procedure, "historique": historique,
+          "lots_exposes": lots_exposes}
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +218,11 @@ Règles OBLIGATOIRES :
 9. Tu réponds UNIQUEMENT aux questions sur cette usine et ses procédures. Pour toute autre
    question (culture générale, code, recettes, météo, conseils...), même si tu connais
    la réponse, réponds exactement : "{MESSAGE_HORS_SUJET}"
-10. Écris en français correct. « Équipement » est masculin : écris « tous les équipements », jamais « toutes les équipements ».
+10. Pour une question sur les LOTS touchés par un incident, appelle l'outil lots_exposes.
+   Donne le statut exact de chaque lot (« potentiellement exposé », « à vérifier »), le volume
+   et l'explication. Ne dis JAMAIS qu'un lot est contaminé, sain, sûr ou conforme : seules des
+   analyses et le responsable qualité peuvent en décider. Répète l'avertissement de l'outil.
+11. Écris en français correct. « Équipement » est masculin : écris « tous les équipements », jamais « toutes les équipements ».
 """
 
 

@@ -31,7 +31,8 @@ flowchart LR
 | **Modèle statistique** | Apprend le fonctionnement normal de la pompe P01 et signale une dérive avant que les seuils de sécurité soient atteints |
 | **Historique** | Mesures enregistrées chaque seconde dans InfluxDB ; tendances et « depuis quand ? » pour le chatbot |
 | **Tableaux de bord** | Grafana : courbes avec seuils, statut des équipements dans le temps, compteurs d'alarmes |
-| **Interface web** | Chat et tableau d'état en direct |
+| **Exposition des lots** | Après un incident (fuite d'échangeur, vanne CIP, connexion non prévue), trace le produit dans la topologie de l'usine et identifie les lots potentiellement exposés, avec volumes et raisonnement |
+| **Interface web** | Chat, tableau d'état en direct, page « Incidents et lots » |
 
 Le modèle de langage ne fait que **comprendre et formuler**. Les faits viennent des capteurs et de leur historique, les diagnostics viennent des règles, et les actions à mener viennent des procédures de l'usine.
 
@@ -48,6 +49,7 @@ Le modèle de langage ne fait que **comprendre et formuler**. Les faits viennent
 - **Périmètre maîtrisé** : il refuse les questions sans rapport avec l'usine (consigne du modèle et contrôle dans le code).
 - **Confidentialité** : le modèle est exécuté localement, sans appel à un service externe.
 - **Robustesse** : si la base d'historique est indisponible, la supervision et le chatbot continuent de fonctionner.
+- **Lots potentiellement exposés** : après un incident, un traçage déterministe sur la topologie de l'usine vérifie qu'une voie physique était ouverte, suit le produit dans les conduites et les cuves (mélange), calcule le volume exposé à partir du débit mesuré et classe chaque lot : « potentiellement exposé », « à vérifier » ou « aucune exposition identifiée ». Jamais « contaminé » ni « conforme ». Détails : [docs/module_exposition_lots.md](docs/module_exposition_lots.md).
 - **Prêt pour le terrain** : l'usine est aujourd'hui simulée. Pour se brancher sur de vrais automates, il suffit de remplacer le serveur simulé par l'adresse OPC UA de l'automate.
 
 ---
@@ -80,7 +82,8 @@ Les mesures sont **produites par une usine virtuelle**, car aucun jeu de donnée
 - un **bruit de mesure** sur chaque capteur, comme une vraie sonde ;
 - une **dynamique réaliste** : les températures rejoignent leur consigne progressivement, les cuves réagissent lentement ;
 - le **cycle CIP complet** : pré-rinçage, soude, rinçage, acide, désinfection ;
-- des **pannes déclenchables à la demande**, avec des effets en cascade : vanne bloquée, cavitation de pompe, sous-pasteurisation, cuve trop chaude, CIP non conforme.
+- des **pannes déclenchables à la demande**, avec des effets en cascade : vanne bloquée, cavitation de pompe, sous-pasteurisation, cuve trop chaude, CIP non conforme, fuite interne de l'échangeur, vanne CIP / produit qui ne se ferme pas, ouverture du by-pass ;
+- des **lots** de production (remplissage de T02) et de conditionnement, et le bilan matière de la cuve T02.
 
 ### Valeurs de référence
 
@@ -170,6 +173,7 @@ git clone --depth 1 https://github.com/waico/SKAB.git data/SKAB   # optionnel : 
 python demo.py                    # scénario de pannes guidé, étape par étape
 python panne.py liste             # déclencher une panne à la main
 python ml/etude_skab.py           # reproduire l'étude sur données réelles
+python -m unittest discover -s tests -v   # tests du module d'exposition des lots (simulation)
 ```
 
 | Service | Adresse |
@@ -196,3 +200,5 @@ python ml/etude_skab.py           # reproduire l'étude sur données réelles
 | `historien.py` | Écriture et lecture de l'historique (InfluxDB) |
 | `docker-compose.yml` · `grafana/` | InfluxDB, Grafana et tableau de bord provisionné |
 | `chatbot.py` · `app.py` | Chatbot et interface web |
+| `exposition.py` · `pages/1_Incidents_et_lots.py` | Exposition des lots après incident : traçage, volumes, page de l'interface |
+| `tests/` · `docs/module_exposition_lots.md` | Tests (simulation) et documentation du module d'exposition |

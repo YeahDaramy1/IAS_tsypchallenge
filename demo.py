@@ -60,6 +60,15 @@ SCENARIO = [
                       "Quelle est la capitale de la France ?"],
     },
     {
+        "titre": "La vanne CIP / produit V20 reste ouverte : lots potentiellement exposés",
+        "pannes": ["vanne_V20_non_fermee"],
+        "montrer": "Interface, page « Incidents et lots » : ouvrir l'incident depuis l'alarme V20, "
+                   "puis montrer que la voie n'est ouverte que pendant les phases CIP actives, "
+                   "les lots exposés, les volumes et le raisonnement. Grafana : tableau d'exposition.",
+        "questions": ["Quels lots sont touchés par l'incident ?",
+                      "Le lot est-il contaminé ?"],
+    },
+    {
         "titre": "Retour à la normale",
         "pannes": [],
         "montrer": "Grafana : toutes les courbes reviennent dans leur plage, tout repasse au vert.",
