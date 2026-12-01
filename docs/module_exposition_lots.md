@@ -200,7 +200,7 @@ Chaque lot renvoie :
 
 ## 6. Résultats des tests
 
-Commande : `python -m unittest discover -s tests -v`. Résultat : **28 tests, 28 réussis**, en environ 2,6 s. Les mêmes tests passent aussi avec six autres graines aléatoires du simulateur (2 à 7).
+Commande : `python -m unittest discover -s tests -v`. Résultat : **28 tests, 28 réussis**, en environ 2,6 s. Les mêmes tests passent aussi avec six autres graines aléatoires du simulateur (2 à 7). La chaîne réelle OPC UA → InfluxDB → API → Grafana a ensuite été vérifiée (voir plus bas).
 
 **Tous ces tests sont des simulations.** Ils vérifient la logique du module, pas sa justesse sur une usine réelle (voir section 7).
 
@@ -223,7 +223,11 @@ Commande : `python -m unittest discover -s tests -v`. Résultat : **28 tests, 28
 
 - **Usine en direct.** OPC UA → API (`/etat`, `/alarmes`) vérifiés avec le serveur réel. La panne `vanne_V20_non_fermee` déclenche l'alarme de position immédiatement. L'alarme `liaison:cip_vers_produit_V20` n'apparaît qu'au démarrage d'une phase CIP active.
 - **Page Streamlit.** Rendue et contrôlée visuellement contre l'API, avec un historique simulé à la place d'InfluxDB.
-- **InfluxDB non testé.** Docker ne répondait pas sur la machine de développement. Les requêtes Flux de `historien.series`, `historien.evenements` et `historien.ecrire_exposition`, ainsi que le tableau Grafana, **n'ont pas été exécutés contre une vraie base**. À faire au premier lancement avec `docker compose up -d`.
+- **InfluxDB et Grafana (Docker, 1ᵉʳ décembre 2026).** Usine OPC UA + API + InfluxDB 2.10 + Grafana 13.3.1, panne `vanne_V20_non_fermee` pendant 200 s :
+  - `/evenements` relit trois épisodes : alarme de position pendant 200 s, et alarme de voie pendant les deux seules phases CIP actives (114 s et 25 s) ;
+  - incident ouvert depuis l'alarme de position : voie ouverte 140 s sur 200 s ; 466,9 L exposés (≈ 140 s × 3,33 L/s), L0001 et C0001 potentiellement exposés ; aucune donnée manquante ; bilan de T02 cohérent ; réponse en 0,14 s ;
+  - incident ouvert depuis l'alarme de voie : chronologie estimée sur InfluxDB conforme à l'épisode ;
+  - le tableau Grafana « Exposition des lots » et les courbes de pression renvoient les bonnes lignes via la source de données provisionnée, et s'affichent correctement.
 
 ---
 

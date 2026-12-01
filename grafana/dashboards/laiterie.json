@@ -717,6 +717,10 @@
                     }
                   }
                 ]
+              },
+              {
+                "id": "custom.width",
+                "value": 220
               }
             ]
           },
@@ -798,6 +802,31 @@
             "uid": "influx-laiterie"
           },
           "query": "from(bucket: \"mesures\")\n  |> range(start: -7d)\n  |> filter(fn: (r) => r._measurement == \"exposition\")\n  |> last()\n  |> pivot(rowKey: [\"incident\", \"lot\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()\n  |> keep(columns: [\"incident\", \"lot\", \"statut\", \"code_statut\", \"equipement\", \"point\", \"volume_expose_L\", \"volume_present_en_cuve_L\", \"explication\"])\n  |> sort(columns: [\"incident\", \"code_statut\", \"lot\"], desc: true)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "lot": 0,
+              "statut": 1,
+              "volume_expose_L": 2,
+              "volume_present_en_cuve_L": 3,
+              "point": 4,
+              "equipement": 5,
+              "incident": 6,
+              "explication": 7,
+              "code_statut": 8
+            },
+            "renameByName": {
+              "point": "point du lot",
+              "equipement": "équipement"
+            },
+            "excludeByName": {
+              "code_statut": true
+            }
+          }
         }
       ]
     },
