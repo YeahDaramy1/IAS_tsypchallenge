@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS platform.manual_events (
   reminder_hours double precision, lot_id text
 );
 CREATE INDEX IF NOT EXISTS platform_manual_asset_time ON platform.manual_events (asset_tag, event_time);
+CREATE TABLE IF NOT EXISTS platform.triggers (
+  name text PRIMARY KEY, device_id text NOT NULL, fired_at timestamptz NOT NULL DEFAULT now(), payload jsonb
+);
 `;
 
 const iso = (d: Date | string | null | undefined) =>
@@ -107,6 +110,10 @@ export class PlatformStore implements OnModuleInit, OnModuleDestroy {
     evals: new Map<string, Evaluation>(),
     starts: new Map<string, ProductionStart>(),
     manual: new Map<string, ManualEvent>(),
+    triggers: new Map<
+      string,
+      { deviceId: string; firedAt: string; payload: unknown }
+    >(),
   };
 
   get storage(): 'postgres' | 'memory' {
@@ -140,6 +147,38 @@ export class PlatformStore implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.pool?.end().catch(() => undefined);
+  }
+
+  /* ───── one-time triggers ───── */
+
+  /**
+   * Records a trigger the first time only (e.g. the ESP32's first "power on").
+   * fired: true when this call recorded it; false when it had already fired (firedAt = the first time).
+   */
+  async claimTrigger(
+    name: string,
+    deviceId: string,
+    payload: unknown,
+  ): Promise<{ fired: boolean; firedAt: string }> {
+    if (!this.pool) {
+      const old = this.m.triggers.get(name);
+      if (old) return { fired: false, firedAt: old.firedAt };
+      const firedAt = new Date().toISOString();
+      this.m.triggers.set(name, { deviceId, firedAt, payload });
+      return { fired: true, firedAt };
+    }
+    const { rows } = await this.pool.query<Row>(
+      `INSERT INTO platform.triggers (name, device_id, payload) VALUES ($1, $2, $3)
+       ON CONFLICT (name) DO NOTHING RETURNING fired_at`,
+      [name, deviceId, JSON.stringify(payload)],
+    );
+    if (rows[0])
+      return { fired: true, firedAt: iso(rows[0].fired_at as Date)! };
+    const old = await this.pool.query<Row>(
+      'SELECT fired_at FROM platform.triggers WHERE name = $1',
+      [name],
+    );
+    return { fired: false, firedAt: iso(old.rows[0]?.fired_at as Date)! };
   }
 
   /* ───── event store ───── */

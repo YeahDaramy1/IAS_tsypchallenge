@@ -108,6 +108,47 @@ describe('TwinService (sans base de données)', () => {
     expect(events.map((e) => e.text)).toEqual(['nouvelle session']);
   });
 
+  it('archive les lots une seule fois quand le scénario est terminé', async () => {
+    const lot = {
+      id: 'LOT-001',
+      farm: 'Ferme test',
+      volume: 3000,
+      milkscan: 'ACCEPTÉ',
+      pasteurization: 'conforme',
+      diversions: 0,
+      tankId: 'T-501',
+      verification: 'CONFORME',
+      release: 'LIBÉRÉ',
+      stages: [],
+    };
+    const upcoming = { ...lot, id: 'LOT-002', release: 'À VENIR' };
+    const running = { ...snap('A', 1), batches: [lot, upcoming] };
+    svc.ingest({
+      snapshot: running,
+      events: [
+        { id: 1, t: 1, clock: '', level: 'ok', text: 'Production lancée' },
+      ],
+    });
+    expect(await svc.archived()).toEqual([]);
+    const done = {
+      ...running,
+      simTime: 2,
+      production: { ...running.production, state: 'TERMINÉ' },
+    };
+    svc.ingest({
+      snapshot: done,
+      events: [{ id: 2, t: 2, clock: '', level: 'ok', text: 'Fin' }],
+    });
+    svc.ingest({ snapshot: { ...done, simTime: 3 } });
+    const archive = await svc.archived();
+    expect(archive.map((a) => a.batchId)).toEqual(['LOT-001']);
+    expect(archive[0].batch.release).toBe('LIBÉRÉ');
+    expect(archive[0].events.map((e) => e.text)).toEqual([
+      'Production lancée',
+      'Fin',
+    ]);
+  });
+
   it('rejette une charge utile invalide', () => {
     expect(() => svc.ingest({} as never)).toThrow(BadRequestException);
   });

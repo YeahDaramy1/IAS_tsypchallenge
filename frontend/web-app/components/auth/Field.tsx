@@ -51,7 +51,7 @@ export function Field({
             type="button"
             className="auth-eye"
             onClick={() => setVisible((v) => !v)}
-            aria-label={visible ? "Hide password" : "Show password"}
+            aria-label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
           >
             {visible ? <EyeOffIcon width={17} height={17} /> : <EyeIcon width={17} height={17} />}
           </button>

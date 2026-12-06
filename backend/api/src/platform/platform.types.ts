@@ -202,6 +202,16 @@ export interface StartCommand {
   issuedAt: string;
 }
 
+/** Starts a scenario in the 3D twin (first "power on" of the ESP32 → scenario 6, heat-exchanger anomaly). */
+export interface ScenarioCommand {
+  type: 'scenario_start';
+  commandId: string;
+  scenarioId: number;
+  reason: string;
+  deviceId: string;
+  issuedAt: string;
+}
+
 /* ───── manual events ───── */
 export type ManualKind =
   'filter_change' | 'reel_change' | 'product_change' | 'micro_stop' | 'other';

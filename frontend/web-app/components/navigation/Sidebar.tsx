@@ -16,16 +16,17 @@ import { useCurrentRole } from "@/hooks/useCurrentRole";
 import { Icon } from "@/components/ui/Icon";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cx } from "@/lib/cx";
+import { MilqWordmark } from "@/components/milk/MilqWordmark";
 
 // Same system as the landing page: black, hairlines, square, one blue accent.
 const rowBase =
-  "relative flex w-full items-center gap-3 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#4453ff]";
-const rowInactive = "text-white/55 hover:bg-white/[0.04] hover:text-white";
+  "relative flex w-full items-center gap-3 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#075985]";
+const rowInactive = "text-ink/68 hover:bg-ink/[0.032] hover:text-ink";
 const rowActive =
-  "app-nav-active bg-white/[0.06] text-white before:absolute before:inset-y-0 before:left-0 before:w-[2px] before:bg-[#2b3bff]";
-const rowGroupOpen = "text-white";
+  "app-nav-active bg-[#0369a1]/[0.08] font-medium text-[#075985] before:absolute before:inset-y-0 before:start-0 before:w-[2px] before:bg-[#0369a1]";
+const rowGroupOpen = "text-ink";
 const iconButton =
-  "grid size-8 shrink-0 place-items-center text-white/45 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#4453ff]";
+  "grid size-8 shrink-0 place-items-center text-ink/68 transition-colors hover:bg-ink/[0.048] hover:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#075985]";
 
 function groupDomId(label: string): string {
   const slug = label
@@ -76,19 +77,19 @@ function NavLinkRow({
             rowBase,
             active ? rowActive : rowInactive,
             compact && "justify-center px-0",
-            nested && !compact && "pl-9",
+            nested && !compact && "ps-9",
           )}
         >
           <Icon
             name={item.icon}
             size={17}
-            className={cx("shrink-0", active ? "text-white" : "text-white/40")}
+            className={cx("shrink-0", active ? "text-ink" : "text-ink/55")}
           />
           {!compact ? (
-            <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+            <span className="min-w-0 flex-1 truncate text-start">{item.label}</span>
           ) : null}
           {!compact && readOnly ? (
-            <span className="ml-auto shrink-0 border border-white/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-white/45">
+            <span className="ms-auto shrink-0 border border-ink/18 px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-[0.12em] text-ink/68">
               Lecture
             </span>
           ) : null}
@@ -136,22 +137,22 @@ function NavGroupRow({
             compact && "justify-center px-0",
           )}
         >
-          <Icon name={item.icon} size={17} className="shrink-0 text-white/40" />
+          <Icon name={item.icon} size={17} className="shrink-0 text-ink/55" />
           {!compact ? (
-            <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+            <span className="min-w-0 flex-1 truncate text-start">{item.label}</span>
           ) : null}
           {!compact ? (
             <Icon
               name="chevronDown"
               size={16}
               className={cx(
-                "shrink-0 text-white/35 transition-transform duration-200",
+                "shrink-0 text-ink/55 transition-transform duration-200",
                 open && "rotate-180",
               )}
             />
           ) : null}
           {compact && open ? (
-            <span className="absolute bottom-1.5 right-1.5 size-1 bg-[#2b3bff]" />
+            <span className="absolute bottom-1.5 end-1.5 size-1 bg-[#0369a1]" />
           ) : null}
         </button>
       </Tooltip>
@@ -160,7 +161,7 @@ function NavGroupRow({
         hidden={!open}
         className={cx(
           "app-enter mt-0.5 space-y-0.5",
-          !compact && "ml-[21px] border-l border-white/[0.08]",
+          !compact && "ms-[21px] border-s border-ink/[0.11]",
         )}
       >
         {children}
@@ -250,7 +251,7 @@ export function Sidebar({
           type="button"
           aria-label="Fermer le menu de navigation"
           onClick={onCloseMobile}
-          className="fixed inset-0 z-40 bg-black/70 md:hidden"
+          className="fixed inset-0 z-40 bg-ink/35 md:hidden"
         />
       ) : null}
 
@@ -258,15 +259,15 @@ export function Sidebar({
         id="dashboard-sidebar"
         aria-label="Navigation latérale"
         className={cx(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col border-r border-white/[0.08] bg-[#050506] text-white transition-[width,transform] duration-200",
+          "fixed inset-y-0 start-0 z-50 flex w-[264px] flex-col border-e border-ink/[0.11] bg-white text-ink transition-[width,transform] duration-200",
           collapsed ? "md:w-[68px]" : "md:w-[264px]",
-          mobileOpen ? "translate-x-0" : "-translate-x-full",
-          "md:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full",
+          "md:translate-x-0 md:rtl:translate-x-0",
         )}
       >
         <div
           className={cx(
-            "flex h-14 shrink-0 items-center border-b border-white/[0.08]",
+            "flex h-14 shrink-0 items-center border-b border-ink/[0.11]",
             compact ? "justify-center px-2" : "gap-3 px-5",
           )}
         >
@@ -283,11 +284,9 @@ export function Sidebar({
             </Tooltip>
           ) : (
             <>
-              <Link href="/" className="min-w-0 flex-1" aria-label="MilkScan — accueil">
-                <p className="truncate text-[13px] tracking-[0.32em] text-white">
-                  MILKSCAN
-                </p>
-                <p className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-[0.16em] text-white/40">
+              <Link href="/" className="min-w-0 flex-1" aria-label="MilQ · MilkScan AI — accueil">
+                <MilqWordmark className="text-[17px]" />
+                <p className="mt-0.5 truncate font-mono text-[11px] uppercase tracking-[0.08em] text-ink/55">
                   Traçabilité laitière
                 </p>
               </Link>
@@ -317,7 +316,7 @@ export function Sidebar({
           className="min-h-0 flex-1 overflow-y-auto px-2 py-4"
         >
           {!compact ? (
-            <p className="mb-2 px-3 font-mono text-[9px] uppercase tracking-[0.2em] text-white/30">
+            <p className="mb-2 px-3 font-mono text-[11px] uppercase tracking-[0.2em] text-ink/55">
               Navigation
             </p>
           ) : null}
@@ -369,7 +368,7 @@ export function Sidebar({
 
         <div
           className={cx(
-            "shrink-0 border-t border-white/[0.08] p-2",
+            "shrink-0 border-t border-ink/[0.11] p-2",
             compact && "flex justify-center",
           )}
         >
@@ -389,12 +388,12 @@ export function Sidebar({
             </Tooltip>
           ) : (
             <div className="flex items-center gap-3 p-2">
-              <div className="grid size-8 shrink-0 place-items-center border border-white/15 font-mono text-[10px] tracking-[0.08em] text-white/80">
+              <div className="grid size-8 shrink-0 place-items-center border border-ink/18 font-mono text-[11px] tracking-[0.08em] text-ink/80">
                 {initials}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] text-white">{userName}</p>
-                <p className="truncate font-mono text-[9px] uppercase tracking-[0.14em] text-white/40">
+                <p className="truncate text-[13px] text-ink">{userName}</p>
+                <p className="truncate font-mono text-[11px] uppercase tracking-[0.14em] text-ink/55">
                   {roleLabel}
                 </p>
               </div>

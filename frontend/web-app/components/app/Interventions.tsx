@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppReveal } from "./Reveal";
-import { SectionHero } from "./SectionHero";
+import { PageTitle } from "./SectionHero";
 import { Dot, Label, Panel, buttonCls, fmtDateTime, inputCls, type Tone } from "./ui";
 import { apiGet, apiPost, loadAssets, type Asset } from "@/lib/platform-api";
 
@@ -38,9 +38,9 @@ const KINDS: { value: string; label: string; reminder: number | null }[] = [
 ];
 const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k.value, k.label]));
 const STATE: Record<Reminder["state"], { label: string; t: Tone; cls: string }> = {
-  overdue: { label: "En retard", t: "alarm", cls: "text-[#ff6b78]" },
-  due_soon: { label: "Bientôt", t: "warn", cls: "text-white" },
-  ok: { label: "À jour", t: "ok", cls: "text-white/60" },
+  overdue: { label: "En retard", t: "alarm", cls: "text-[#b3262c]" },
+  due_soon: { label: "Bientôt", t: "warn", cls: "text-ink" },
+  ok: { label: "À jour", t: "ok", cls: "text-ink/68" },
 };
 const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
@@ -108,43 +108,38 @@ export default function Interventions({ focus = "all" }: { focus?: "all" | "remi
     <Panel title="Rappels" meta={overdue ? `${overdue} en retard` : `${reminders.length}`} className={focus === "reminders" ? "" : "xl:col-span-5"} flush>
       {reminders.length ? (
         reminders.map((r, i) => (
-          <div key={`${r.assetTag}-${r.kind}`} className="app-rise flex items-center gap-4 border-t border-white/[0.06] px-4 py-3 first:border-t-0" style={{ ["--i" as string]: i }}>
+          <div key={`${r.assetTag}-${r.kind}`} className="app-rise flex items-center gap-4 border-t border-ink/[0.08] px-4 py-3 first:border-t-0" style={{ ["--i" as string]: i }}>
             <Dot t={STATE[r.state].t} ping={r.state === "overdue"} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] text-white">
-                {r.label} · <span className="font-mono text-white/70">{r.assetTag}</span>
+              <p className="truncate text-[13px] text-ink">
+                {r.label} · <span className="font-mono text-ink/80">{r.assetTag}</span>
               </p>
-              <p className="truncate text-[11.5px] text-white/40">
+              <p className="truncate text-[11.5px] text-ink/55">
                 dernier le {fmtDateTime(r.lastAt)} par {r.lastBy}
               </p>
             </div>
             <div className="text-right">
-              <p className={`font-mono text-[10px] uppercase tracking-[0.12em] ${STATE[r.state].cls}`}>{STATE[r.state].label}</p>
-              <p className="font-mono text-[11px] tabular-nums text-white/50">{fmtDateTime(r.dueAt)}</p>
+              <p className={`font-mono text-[11px] uppercase tracking-[0.12em] ${STATE[r.state].cls}`}>{STATE[r.state].label}</p>
+              <p className="font-mono text-[11px] tabular-nums text-ink/68">{fmtDateTime(r.dueAt)}</p>
             </div>
           </div>
         ))
       ) : (
-        <p className="px-4 py-10 text-center text-[13px] text-white/40">Aucun rappel : ajoutez une intervention avec un intervalle.</p>
+        <p className="px-4 py-10 text-center text-[13px] text-ink/55">Aucun rappel : ajoutez une intervention avec un intervalle.</p>
       )}
     </Panel>
   );
 
   return (
-    <div className="space-y-8 text-white">
-      <SectionHero image="/landing/pasteurisation.jpg" eyebrow="Consommables & interventions" title={focus === "reminders" ? "Rappels de maintenance" : "Événements manuels"}>
-        <p>
-          Filtres, bobines, changements de produit et micro-arrêts : saisis par l&apos;opérateur sur les mêmes équipements que les capteurs et la simulation, ils
-          alimentent la chronologie et l&apos;investigation, et planifient leurs rappels.
-        </p>
-      </SectionHero>
+    <div className="space-y-8 text-ink">
+      <PageTitle>{focus === "reminders" ? "Rappels de maintenance" : "Événements manuels"}</PageTitle>
 
       {focus === "reminders" ? (
         reminderPanel
       ) : (
         <div className="grid gap-6 xl:grid-cols-12">
           <AppReveal className="xl:col-span-7">
-            <form onSubmit={submit} className="app-panel grid gap-4 border border-white/[0.08] bg-[#0b0b0d] p-4 sm:grid-cols-2">
+            <form onSubmit={submit} className="app-panel grid gap-4 border border-ink/[0.11] bg-[#ffffff] p-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Label className="mb-2">Type d&apos;événement</Label>
                 <div className="flex flex-wrap gap-2">
@@ -153,7 +148,7 @@ export default function Interventions({ focus = "all" }: { focus?: "all" | "remi
                       key={k.value}
                       type="button"
                       onClick={() => pickKind(k.value)}
-                      className={`border px-2.5 py-1.5 text-[12.5px] transition ${kind === k.value ? "border-[#2b3bff] bg-[#2b3bff]/10 text-white" : "border-white/10 text-white/55 hover:border-white/25"}`}
+                      className={`border px-2.5 py-1.5 text-[12.5px] transition ${kind === k.value ? "border-[#0369a1] bg-[#0369a1]/10 text-ink" : "border-ink/12 text-ink/68 hover:border-ink/30"}`}
                     >
                       {k.label}
                     </button>
@@ -194,7 +189,7 @@ export default function Interventions({ focus = "all" }: { focus?: "all" | "remi
                 <button type="submit" disabled={busy} className={buttonCls}>
                   {busy ? "Enregistrement…" : "Enregistrer l'événement →"}
                 </button>
-                {msg && <span className={`app-enter text-[12.5px] ${msg.ok ? "text-white/70" : "text-[#ff6b78]"}`}>{msg.text}</span>}
+                {msg && <span className={`app-enter text-[12.5px] ${msg.ok ? "text-ink/80" : "text-[#b3262c]"}`}>{msg.text}</span>}
               </div>
             </form>
           </AppReveal>
@@ -206,7 +201,7 @@ export default function Interventions({ focus = "all" }: { focus?: "all" | "remi
                   <thead>
                     <tr>
                       {["Heure", "Type", "Équipement", "Durée", "Rappel", "Lot", "Auteur", "Note"].map((h) => (
-                        <th key={h} className="py-2.5 pr-4 font-mono text-[9.5px] font-normal uppercase tracking-[0.14em] text-white/35">
+                        <th key={h} className="py-2.5 pr-4 font-mono text-[9.5px] font-normal uppercase tracking-[0.14em] text-ink/55">
                           {h}
                         </th>
                       ))}
@@ -214,22 +209,22 @@ export default function Interventions({ focus = "all" }: { focus?: "all" | "remi
                   </thead>
                   <tbody>
                     {events.map((e) => (
-                      <tr key={e.id} className="app-enter border-t border-white/[0.06] transition-colors hover:bg-white/[0.03]">
-                        <td className="py-2 pr-4 font-mono tabular-nums text-white/60">{fmtDateTime(e.eventTime)}</td>
-                        <td className="py-2 pr-4 text-white">{KIND_LABEL[e.kind] ?? e.kind}</td>
-                        <td className="py-2 pr-4 font-mono text-white">{e.assetTag}</td>
-                        <td className="py-2 pr-4 font-mono text-white/60">{e.durationMin ? `${e.durationMin} min` : "—"}</td>
-                        <td className="py-2 pr-4 font-mono text-white/60">{e.reminderHours ? `${e.reminderHours} h` : "—"}</td>
-                        <td className="py-2 pr-4 font-mono text-white/60">{e.lotId ?? "—"}</td>
-                        <td className="py-2 pr-4 text-white/60">{e.author}</td>
-                        <td className="max-w-[260px] truncate py-2 pr-4 text-white/50">{e.note ?? ""}</td>
+                      <tr key={e.id} className="app-enter border-t border-ink/[0.08] transition-colors hover:bg-ink/[0.024]">
+                        <td className="py-2 pr-4 font-mono tabular-nums text-ink/68">{fmtDateTime(e.eventTime)}</td>
+                        <td className="py-2 pr-4 text-ink">{KIND_LABEL[e.kind] ?? e.kind}</td>
+                        <td className="py-2 pr-4 font-mono text-ink">{e.assetTag}</td>
+                        <td className="py-2 pr-4 font-mono text-ink/68">{e.durationMin ? `${e.durationMin} min` : "—"}</td>
+                        <td className="py-2 pr-4 font-mono text-ink/68">{e.reminderHours ? `${e.reminderHours} h` : "—"}</td>
+                        <td className="py-2 pr-4 font-mono text-ink/68">{e.lotId ?? "—"}</td>
+                        <td className="py-2 pr-4 text-ink/68">{e.author}</td>
+                        <td className="max-w-[260px] truncate py-2 pr-4 text-ink/68">{e.note ?? ""}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             ) : (
-              <p className="px-4 py-10 text-center text-[13px] text-white/40">Aucun événement manuel.</p>
+              <p className="px-4 py-10 text-center text-[13px] text-ink/55">Aucun événement manuel.</p>
             )}
           </Panel>
         </div>

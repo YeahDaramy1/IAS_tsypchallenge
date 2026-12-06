@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { batchOf } from "./engine";
+import { batchOf, log } from "./engine";
 import { useSim } from "./store";
 import { SIM_DEVICE_ID, SIM_RELAY, useLink } from "./telemetry";
 
@@ -148,6 +148,34 @@ async function handle(cmd: StartCommand) {
   }
 }
 
+interface ScenarioCommand {
+  type: "scenario_start";
+  commandId: string;
+  scenarioId: number;
+  reason: string;
+  deviceId: string;
+  issuedAt: string;
+}
+
+/**
+ * First ESP32 "power on" → the platform sends scenario_start (scenario 6, heat-exchanger anomaly).
+ * The twin loads the scenario, starts it and accepts the lot so it runs on its own up to the anomaly.
+ * Each commandId runs once (remembered like production_start), even if the stream re-delivers it.
+ */
+function handleScenario(cmd: ScenarioCommand) {
+  if (executed()[cmd.commandId]) return;
+  remember(cmd.commandId, "started");
+  const st = useSim.getState();
+  st.setScenario(cmd.scenarioId);
+  st.start();
+  useSim.setState((x) => {
+    const sim = structuredClone(x.sim);
+    log(sim, "warn", `Démarrage automatique : ${cmd.reason}`);
+    return { sim };
+  });
+  useSim.getState().milkscanDecision(true);
+}
+
 /** Opens the command stream; returns a cleanup function. */
 export function startSimCommandListener(): () => void {
   let es: EventSource | null = null;
@@ -163,6 +191,10 @@ export function startSimCommandListener(): () => void {
       es?.close();
       retry = window.setTimeout(connect, 3000);
     };
+    es.addEventListener("scenario_start", (m) => {
+      const cmd = JSON.parse((m as MessageEvent).data) as ScenarioCommand;
+      queue = queue.then(() => handleScenario(cmd)).catch(() => undefined);
+    });
     es.addEventListener("production_start", (m) => {
       const cmd = JSON.parse((m as MessageEvent).data) as StartCommand;
       queue = queue.then(() => handle(cmd)).catch(() => undefined); // one command at a time

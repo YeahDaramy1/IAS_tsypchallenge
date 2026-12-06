@@ -17,6 +17,9 @@ export interface UIState {
   bottomOpen: boolean;
   speed: number;
   rulesOpen: boolean;
+  optionsOpen: boolean;
+  /** Use the ESP32 prototype's measurement for the lot waiting at reception */
+  useProbe: boolean;
 }
 
 interface Store {
@@ -45,6 +48,10 @@ interface Store {
   labDecision2: (batchId: string, conforme: boolean) => void;
   leaveOnHold: () => void;
   clearFault: () => void;
+  clearExchangerFault: () => void;
+  /** Alerte E-301 : l'opérateur arrête la production (pause) avant de réparer. */
+  stopForExchanger: () => void;
+  applyProbe: (r: { seq: number; eventTime: string; deviceId: string; ph: number | null; ec25: number | null; temp: number | null }) => void;
   drainTank: (tankId: string) => void;
   setRules: (r: Partial<RulesConfig>) => void;
   resetRules: () => void;
@@ -62,9 +69,11 @@ const initialUI: UIState = {
   xray: false,
   pheExploded: false,
   bottomTab: "events",
-  bottomOpen: true,
+  bottomOpen: false,
   speed: 1,
   rulesOpen: false,
+  optionsOpen: false,
+  useProbe: true,
 };
 
 export const useSim = create<Store>((set, get) => {
@@ -285,6 +294,34 @@ export const useSim = create<Store>((set, get) => {
         if (s.fault !== "active") return;
         s.fault = "cleared";
         log(s, "ok", "Défaut vapeur acquitté : retour de l'eau chaude à la consigne", "E-310");
+      }),
+    clearExchangerFault: () =>
+      mutate((s) => {
+        if (s.exchanger !== "active") return;
+        s.exchanger = "cleared";
+        log(s, "ok", "Échangeur E-301 nettoyé et contrôlé : différentiel de pression rétabli", "E-301");
+      }),
+    stopForExchanger: () =>
+      mutate((s) => {
+        if (s.exchanger !== "active" || s.paused) return;
+        s.paused = true;
+        log(s, "warn", "Production arrêtée par l'opérateur sur alerte de l'échangeur E-301", "E-301");
+      }),
+    applyProbe: (r) =>
+      mutate((s) => {
+        // Only while the truck waits at reception and the operator has not decided yet.
+        const b = s.batches[s.proc.batchIndex];
+        if (!b || s.proc.stage !== 0 || b.milkscan || s.finished || s.cip.active) return;
+        if (b.probe?.seq === r.seq) return;
+        b.raw = { ...b.raw, ph: r.ph ?? b.raw.ph, ec25: r.ec25 ?? b.raw.ec25, temp: r.temp ?? b.raw.temp };
+        b.temperature = b.raw.temp;
+        // The truck waits before the simulation runs: show the tanker temperature at once (TT-101, alarm above 10 °C).
+        const tt = s.sensors["TT-101"];
+        tt.value = b.raw.temp;
+        tt.inAlarm = tt.alarmHigh !== null && tt.value > tt.alarmHigh;
+        b.probe = { seq: r.seq, at: r.eventTime, deviceId: r.deviceId, ph: r.ph, ec25: r.ec25, temp: r.temp };
+        const f = (v: number | null, d: number, u: string) => (v === null ? "indisponible" : `${v.toFixed(d)}${u}`);
+        log(s, "info", `Mesure du prototype ESP32 pour ${b.id} : pH ${f(r.ph, 2, "")} · ${f(r.ec25, 2, " mS/cm")} · ${f(r.temp, 1, " °C")}`, "TRK-101");
       }),
     drainTank: (tankId) =>
       mutate((s) => {

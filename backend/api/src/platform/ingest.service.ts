@@ -19,6 +19,7 @@ import type {
   QualityStatus,
   SamplePoint,
   SimulationStatusPayload,
+  ScenarioCommand,
   StartCommand,
   StartStatus,
   StoredEvent,
@@ -26,6 +27,9 @@ import type {
 } from './platform.types';
 import { DMZ_TAGS } from './assets';
 import { validate } from './validation';
+
+/** Scenario started by the ESP32's first power on: 6 = heat-exchanger E-301 anomaly. */
+const POWER_ON_SCENARIO = 6;
 
 const REDELIVER_MS = 10_000;
 const NEXT: Record<StartStatus, StartStatus[]> = {
@@ -83,6 +87,10 @@ type Handled = {
 export class IngestService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('IngestService');
   readonly commands$ = new Subject<StartCommand>();
+  /** scenario_start commands for the 3D twin (first ESP32 "power on"). */
+  readonly scenarios$ = new Subject<ScenarioCommand>();
+  /** Scenario command waiting for a twin page (no page open at the power on): run by the first one to connect. */
+  private pendingScenario: ScenarioCommand | null = null;
   readonly changes$ = new Subject<{ at: string }>();
   private locks = new Map<string, Promise<unknown>>();
   private timer: NodeJS.Timeout | null = null;
@@ -105,6 +113,50 @@ export class IngestService implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * ESP32 "power on": the very first one (ever, kept in the database) starts the heat-exchanger anomaly
+   * scenario (scenario 6) in the 3D twin. Later "power on" messages are acknowledged and ignored.
+   */
+  async powerOn(device: Device): Promise<{
+    triggered: boolean;
+    firedAt: string;
+    command?: ScenarioCommand;
+  }> {
+    const issuedAt = new Date().toISOString();
+    const cmd: ScenarioCommand = {
+      type: 'scenario_start',
+      commandId: `power-on-${device.deviceId}-${Date.parse(issuedAt)}`,
+      scenarioId: POWER_ON_SCENARIO,
+      reason: `premier « power on » de l'ESP32 ${device.deviceId}`,
+      deviceId: device.deviceId,
+      issuedAt,
+    };
+    const claim = await this.store.claimTrigger(
+      'esp32_first_power_on',
+      device.deviceId,
+      cmd,
+    );
+    if (!claim.fired) {
+      this.logger.log(
+        `power on de ${device.deviceId} ignoré : premier power on déjà reçu le ${claim.firedAt}`,
+      );
+      return { triggered: false, firedAt: claim.firedAt };
+    }
+    this.logger.log(
+      `premier power on de ${device.deviceId} → scénario ${POWER_ON_SCENARIO} lancé dans le jumeau 3D`,
+    );
+    if (this.simSubscribers > 0) this.scenarios$.next(cmd);
+    else this.pendingScenario = cmd; // no 3D twin open: started as soon as one opens
+    return { triggered: true, firedAt: claim.firedAt, command: cmd };
+  }
+
+  /** Scenario command still waiting for a twin page, handed over once (to the first page that connects). */
+  takePendingScenario(): ScenarioCommand | null {
+    const c = this.pendingScenario;
+    this.pendingScenario = null;
+    return c;
   }
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {

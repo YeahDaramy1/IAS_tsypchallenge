@@ -70,6 +70,11 @@ export class DeviceRegistry {
     return ok && d ? d : null;
   }
 
+  /** Registered device by id (no key check: for server-side sources such as the HTTP watcher). */
+  find(deviceId: string): Device | null {
+    return this.devices.get(deviceId) ?? null;
+  }
+
   list() {
     return [...this.devices.values()].map((d) => ({
       deviceId: d.deviceId,

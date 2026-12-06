@@ -51,6 +51,8 @@ export interface TwinBatch {
   milkscan: string | null;
   pasteurization: string;
   diversions: number;
+  /** Litres sent forward during the E-301 exchanger anomaly (exposed milk: the batch is affected). */
+  exposedVolume?: number;
   tankId: string | null;
   verification: string | null;
   release: string;
@@ -123,4 +125,15 @@ export interface TwinHistoryPoint {
   bufferTemp: number;
   hwTemp: number | null;
   cipTemp: number;
+}
+
+/** Lot archivé à la fin d'un scénario complet (production TERMINÉ), avec les événements de la session. */
+export interface TwinArchiveEntry {
+  sessionId: string;
+  batchId: string;
+  archivedAt: string;
+  scenarioId: number | null;
+  scenarioName: string | null;
+  batch: TwinBatch;
+  events: TwinEvent[];
 }

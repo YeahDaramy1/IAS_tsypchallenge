@@ -195,7 +195,9 @@ def chercher(question):
     """Renvoie les sections de procédures les plus pertinentes pour la question."""
     global dernier_moteur
     requete = f"Instruct: {CONSIGNE_RECHERCHE}\nQuery: {question}"
-    vecteur = _normaliser(ollama.embed(model=MODELE_EMBEDDING, input=[requete]).embeddings)[0]
+    # Question courte : un petit contexte suffit (2,4 Go -> quelques centaines de Mo en mémoire), libéré après 2 min
+    vecteur = _normaliser(ollama.embed(model=MODELE_EMBEDDING, input=[requete],
+                                       options={"num_ctx": 512}, keep_alive="2m").embeddings)[0]
 
     candidats = _chercher_qdrant(vecteur) if _qdrant_disponible() else None
     dernier_moteur = "qdrant" if candidats is not None else "numpy"

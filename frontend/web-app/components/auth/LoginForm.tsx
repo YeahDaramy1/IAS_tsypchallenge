@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, login } from "@/lib/auth-api";
 import { Checkbox, Field } from "./Field";
 import { SocialButtons } from "./SocialButtons";
+import { MilqWordmark } from "@/components/milk/MilqWordmark";
 import { ArrowIcon, LockIcon, MailIcon } from "./icons";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,8 +24,8 @@ export function LoginForm({ onSwitch }: Props) {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
-    if (!password) next.password = "Password is required.";
+    if (!EMAIL_RE.test(email.trim())) next.email = "Saisissez une adresse e-mail valide.";
+    if (!password) next.password = "Le mot de passe est requis.";
     setErrors(next);
     setFormMessage(null);
     if (Object.keys(next).length) return;
@@ -36,7 +37,7 @@ export function LoginForm({ onSwitch }: Props) {
       const next = new URLSearchParams(window.location.search).get("next");
       router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
     } catch (err) {
-      const text = err instanceof ApiError ? err.message : "Something went wrong.";
+      const text = err instanceof ApiError ? err.message : "Une erreur est survenue.";
       setFormMessage({ kind: "error", text });
     } finally {
       setLoading(false);
@@ -46,25 +47,26 @@ export function LoginForm({ onSwitch }: Props) {
   return (
     <form onSubmit={handleSubmit} noValidate className="auth-form">
       <header className="auth-header">
+        <MilqWordmark className="auth-wordmark" />
         <h1 className="auth-title">
-          Welcome <span className="auth-accent">Back</span>
+          Connexion
         </h1>
-        <p className="auth-subtitle">Enter your credentials to access your secure account</p>
+        <p className="auth-subtitle">Connectez-vous pour suivre la réception, les lots et la ligne de traitement.</p>
       </header>
 
       <div className="auth-fields">
         <Field
-          label="Email Address"
+          label="Adresse e-mail"
           type="email"
           icon={<MailIcon />}
-          placeholder="name@domain.com"
+          placeholder="nom@laiterie.tn"
           autoComplete="email"
           value={email}
           onChange={setEmail}
           error={errors.email}
         />
         <Field
-          label="Password"
+          label="Mot de passe"
           type="password"
           icon={<LockIcon />}
           placeholder="••••••••••••"
@@ -77,10 +79,10 @@ export function LoginForm({ onSwitch }: Props) {
 
       <div className="auth-rowBetween">
         <Checkbox checked={remember} onChange={setRemember}>
-          Remember me
+          Se souvenir de moi
         </Checkbox>
         <button type="button" className="auth-linkMuted">
-          Forgot password?
+          Mot de passe oublié ?
         </button>
       </div>
 
@@ -91,22 +93,22 @@ export function LoginForm({ onSwitch }: Props) {
       )}
 
       <button type="submit" className="auth-primary" disabled={loading}>
-        {loading ? <span className="auth-spinner" aria-label="Signing in" /> : (
+        {loading ? <span className="auth-spinner" aria-label="Connexion en cours" /> : (
           <>
-            Sign In <ArrowIcon width={17} height={17} />
+            Se connecter <ArrowIcon width={17} height={17} />
           </>
         )}
       </button>
 
       <SocialButtons
-        label="Or continue with"
-        onSelect={(p) => setFormMessage({ kind: "info", text: `${p} sign-in is coming soon.` })}
+        label="Ou continuer avec"
+        onSelect={(p) => setFormMessage({ kind: "info", text: `Connexion avec ${p} bientôt disponible.` })}
       />
 
       <p className="auth-switchText">
-        Don&apos;t have an account?{" "}
+        Pas encore de compte ?{" "}
         <button type="button" className="auth-switchLink" onClick={onSwitch}>
-          Sign Up
+          Créer un compte
         </button>
       </p>
     </form>

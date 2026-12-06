@@ -45,11 +45,11 @@ export function Tooltip({ label, description, enabled, children }: TooltipProps)
               role="tooltip"
               aria-hidden="true"
               style={{ top: position.top, left: position.left }}
-              className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap border border-white/10 bg-[#0b0b0d] px-2.5 py-1.5 text-xs text-white"
+              className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap border border-ink/12 bg-[#ffffff] px-2.5 py-1.5 text-xs text-ink"
             >
               {label}
               {description ? (
-                <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-white/45">
+                <span className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.12em] text-ink/68">
                   {description}
                 </span>
               ) : null}

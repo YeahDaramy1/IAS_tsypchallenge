@@ -1,4 +1,4 @@
-// Vérification headless et déterministe du moteur de simulation (5 scénarios + règles de sûreté).
+// Vérification headless et déterministe du moteur de simulation (6 scénarios + règles de sûreté).
 // Exécution : npm run test:usine3d
 import assert from "node:assert/strict";
 import { createInitialState, decideMilkscan, startCip, tick, DT, stepToNextStage, CIP_TOTAL } from "./engine";
@@ -138,4 +138,31 @@ s.paused = true;
 tick(s);
 assert.equal(s.time, 0);
 ok("Pause fige la simulation");
+// 6. Anomalie de l'échangeur E-301 : alarme, PDT-301 en alarme, la ligne CONTINUE (pas de dérivation automatique) ;
+//    le lait envoyé en avant pendant l'anomalie est exposé → lot affecté (REJETÉ) ; réparé tôt → moins de lait exposé
+s = createInitialState(6);
+s.started = s.running = true;
+for (let i = 0; i < 20000 && s.exchanger !== "active"; i++) {
+  tick(s, DT);
+  autoDecide(s);
+}
+assert.equal(s.exchanger, "active");
+assert.equal(s.sensors["PDT-301"].inAlarm, true);
+assert.ok(s.sensors["PDT-301"].value < 0);
+assert.notEqual(s.proc.status, "diverting", "la ligne continue malgré l'anomalie");
+assert.ok(s.events.some((e) => e.level === "alarm" && e.equipmentId === "E-301"));
+const exp0 = s.batches[0].pasteurization.exposedVolume;
+for (let i = 0; i < 50; i++) tick(s, DT);
+assert.ok(s.batches[0].pasteurization.exposedVolume > exp0, "le lait continue d'avancer et s'accumule comme exposé");
+s = run(6, () => {});
+assert.equal(s.batches[0].release, "REJETÉ", "lot exposé jamais réparé : affecté");
+assert.ok(s.batches[0].pasteurization.exposedVolume > 0);
+const exposedNoRepair = s.batches[0].pasteurization.exposedVolume;
+s = run(6, (st) => {
+  if (st.exchanger === "active") st.exchanger = "cleared"; // réparé dès l'alerte
+});
+assert.equal(s.sensors["PDT-301"].inAlarm, false);
+assert.ok(s.batches[0].pasteurization.exposedVolume < exposedNoRepair, "réparé tôt : moins de lait exposé");
+ok("Scénario 6 : anomalie échangeur → alarme, la ligne continue, lait exposé → lot affecté ; réparation possible");
+
 console.log("Tous les contrôles du moteur sont passés.");

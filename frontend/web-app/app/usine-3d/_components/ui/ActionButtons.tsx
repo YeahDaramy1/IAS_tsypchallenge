@@ -13,7 +13,7 @@ export function MilkScanButtons({ big = false }: { big?: boolean }) {
   if (!waiting) {
     const d = b?.milkscan?.decision;
     return (
-      <div className={`rounded border px-2 py-1.5 text-xs ${d === "ACCEPTÉ" ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200" : d === "REFUSÉ" ? "border-red-500/50 bg-red-500/10 text-red-200" : "border-slate-700 bg-slate-900/80 text-slate-300"}`}>
+      <div className={`rounded border px-2 py-1.5 text-xs ${d === "ACCEPTÉ" ? "border-emerald-500/50 bg-emerald-500/10 text-[#1e7b34]" : d === "REFUSÉ" ? "border-red-500/50 bg-red-500/10 text-[#b42318]" : "border-ink/15 bg-cream/80 text-ink/80"}`}>
         MilkScan AI · {b?.id} : {sim.finished ? `production terminée${d ? ` (lait ${d})` : ""}` : d === "ACCEPTÉ" ? "lait ACCEPTÉ ✓ — production en cours" : d === "REFUSÉ" ? "lait REFUSÉ ✕" : sim.cip.active ? "nettoyage en cours…" : "—"}
       </div>
     );
@@ -23,7 +23,7 @@ export function MilkScanButtons({ big = false }: { big?: boolean }) {
       <button
         type="button"
         onClick={() => decide(true)}
-        className={`flex items-center justify-center gap-2 rounded-md border border-emerald-400 bg-emerald-600 font-bold text-white shadow-lg shadow-emerald-900/40 transition hover:bg-emerald-500 ${big ? "px-4 py-3 text-sm" : "px-3 py-2 text-xs"}`}
+        className={`flex items-center justify-center gap-2 rounded-md border border-emerald-400 bg-emerald-600 font-bold text-white transition hover:bg-emerald-500 ${big ? "px-4 py-3 text-sm" : "px-3 py-2 text-xs"}`}
       >
         <CheckCircle2 className={big ? "h-5 w-5" : "h-4 w-4"} />
         MilkScan AI : lait ACCEPTÉ — lancer la production ({b.id})
@@ -31,7 +31,7 @@ export function MilkScanButtons({ big = false }: { big?: boolean }) {
       <button
         type="button"
         onClick={() => decide(false)}
-        className="flex items-center justify-center gap-1.5 rounded border border-red-500/70 bg-red-950/70 px-2 py-1 text-[11px] font-semibold text-red-200 hover:bg-red-900/70"
+        className="flex items-center justify-center gap-1.5 rounded border border-red-500/70 bg-red-100/70 px-2 py-1 text-[11px] font-semibold text-[#b42318] hover:bg-red-100/70"
       >
         <XCircle className="h-3.5 w-3.5" /> MilkScan AI : lait refusé (camion non dépoté)
       </button>
@@ -44,7 +44,7 @@ export function CleaningButton({ big = false }: { big?: boolean }) {
   const start = useSim((s) => s.startCleaning);
   const why = cipBlockReason(sim);
   const c = sim.cip;
-  const lineTone = sim.line === "propre" ? "text-emerald-300" : sim.line === "nettoyage" ? "text-violet-300" : sim.line === "à nettoyer" ? "text-red-300" : "text-sky-300";
+  const lineTone = sim.line === "propre" ? "text-[#1e7b34]" : sim.line === "nettoyage" ? "text-[#5d636b]" : sim.line === "à nettoyer" ? "text-[#b42318]" : "text-[#1c1f23]";
   return (
     <div className="flex flex-col gap-1">
       <button
@@ -52,24 +52,24 @@ export function CleaningButton({ big = false }: { big?: boolean }) {
         onClick={start}
         disabled={!!why}
         title={why ?? "Lancer le cycle de nettoyage en place (NEP)"}
-        className={`flex items-center justify-center gap-2 rounded-md border border-violet-400 bg-violet-600 font-bold text-white shadow-lg shadow-violet-900/40 transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40 ${big ? "px-4 py-2.5 text-sm" : "px-3 py-1.5 text-xs"}`}
+        className={`flex items-center justify-center gap-2 rounded-md border border-[#1c1f23] bg-[#1c1f23] font-bold text-ink shadow-lg shadow-[#1c1f23]/40 transition hover:bg-[#1c1f23] disabled:cursor-not-allowed disabled:opacity-40 ${big ? "px-4 py-2.5 text-sm" : "px-3 py-1.5 text-xs"}`}
       >
         <Droplets className={big ? "h-5 w-5" : "h-4 w-4"} />
         {c.active ? `Nettoyage NEP en cours (${Math.round(cipProgress(sim) * 100)} %)` : "Nettoyage NEP de la ligne"}
       </button>
       {c.active && (
         <>
-          <div className="h-1.5 overflow-hidden rounded bg-slate-800">
-            <div className="h-full bg-violet-500" style={{ width: `${Math.round(cipProgress(sim) * 100)}%` }} />
+          <div className="h-1.5 overflow-hidden rounded bg-cream">
+            <div className="h-full bg-[#1c1f23]" style={{ width: `${Math.round(cipProgress(sim) * 100)}%` }} />
           </div>
-          <div className="text-[11px] text-violet-200">
+          <div className="text-[11px] text-[#5d636b]">
             Phase {c.phase + 1}/{CIP_PHASES.length} : {CIP_PHASES[c.phase].label} · {c.temp.toFixed(0)} °C · {c.cond.toFixed(1)} mS/cm
           </div>
         </>
       )}
-      <div className="text-[11px] text-slate-400">
+      <div className="text-[11px] text-ink/68">
         Ligne : <span className={`font-semibold uppercase ${lineTone}`}>{sim.line}</span>
-        {why && !c.active ? <span className="text-slate-500"> — {why}</span> : null}
+        {why && !c.active ? <span className="text-ink/60"> — {why}</span> : null}
       </div>
     </div>
   );

@@ -17,27 +17,27 @@ const TABS: { key: BottomTab; label: string }[] = [
   { key: "trace", label: "Traçabilité" },
 ];
 
-const axis = { stroke: "#64748b", fontSize: 10 };
-const tip = { contentStyle: { background: "#0f172a", border: "1px solid #334155", fontSize: 11 }, labelStyle: { color: "#94a3b8" } };
+const axis = { stroke: "#8a96a3", fontSize: 10 };
+const tip = { contentStyle: { background: "#ffffff", border: "1px solid #d9d2c3", fontSize: 11 }, labelStyle: { color: "#5b6672" } };
 
 export function BottomPanel() {
   const ui = useSim((s) => s.ui);
   const setUI = useSim((s) => s.setUI);
   return (
-    <div className={`flex shrink-0 flex-col border-t border-slate-800 bg-slate-950 ${ui.bottomOpen ? "h-64" : "h-8"}`}>
-      <div className="flex h-8 items-center gap-1 border-b border-slate-800 px-2">
+    <div className={`flex shrink-0 flex-col border-t border-ink/10 bg-white ${ui.bottomOpen ? "h-72" : "h-11"}`}>
+      <div className="flex h-11 items-center gap-1 border-b border-ink/10 px-3">
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setUI({ bottomTab: t.key, bottomOpen: true })}
-            className={`rounded px-2 py-1 text-xs font-semibold ${ui.bottomTab === t.key && ui.bottomOpen ? "bg-slate-800 text-sky-200" : "text-slate-400 hover:text-slate-200"}`}
+            className={`rounded-md px-3 py-1.5 text-[15px] font-medium ${ui.bottomTab === t.key && ui.bottomOpen ? "bg-cream text-[#1c1f23]" : "text-ink/68 hover:text-ink/90"}`}
           >
             {t.label}
           </button>
         ))}
-        <button type="button" className="ml-auto text-slate-400 hover:text-slate-100" onClick={() => setUI({ bottomOpen: !ui.bottomOpen })} aria-label="Replier le panneau">
-          {ui.bottomOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+        <button type="button" className="ml-auto text-ink/68 hover:text-ink" onClick={() => setUI({ bottomOpen: !ui.bottomOpen })} aria-label="Replier le panneau">
+          {ui.bottomOpen ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
         </button>
       </div>
       {ui.bottomOpen && (
@@ -57,10 +57,10 @@ function Events() {
   const focusObject = useSim((s) => s.focusObject);
   const [filter, setFilter] = useState<"all" | "warn">("all");
   const list = useMemo(() => [...events].reverse().filter((e) => filter === "all" || e.level === "warn" || e.level === "alarm"), [events, filter]);
-  const color = { info: "text-slate-300", ok: "text-emerald-300", warn: "text-amber-300", alarm: "text-red-300" };
+  const color = { info: "text-ink/80", ok: "text-[#1e7b34]", warn: "text-[#1c1f23]", alarm: "text-[#b42318]" };
   return (
     <div className="flex h-full flex-col">
-      <div className="flex gap-2 px-3 py-1 text-[11px] text-slate-400">
+      <div className="flex gap-2 px-3 py-1 text-[11px] text-ink/68">
         <label className="flex items-center gap-1">
           <input type="radio" checked={filter === "all"} onChange={() => setFilter("all")} /> Tous
         </label>
@@ -71,12 +71,12 @@ function Events() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 font-mono text-[11px]">
         {list.map((e) => (
-          <div key={e.id} className={`flex gap-2 border-b border-slate-900 py-0.5 ${color[e.level]}`}>
-            <span className="text-slate-500">{clock(e.t)}</span>
+          <div key={e.id} className={`flex gap-2 border-b border-ink/10 py-0.5 ${color[e.level]}`}>
+            <span className="text-ink/60">{clock(e.t)}</span>
             <span className="w-10 shrink-0 uppercase">{e.level === "alarm" ? "ALARM" : e.level}</span>
             <span className="flex-1">{e.text}</span>
             {e.equipmentId && (
-              <button type="button" className="text-sky-400 hover:underline" onClick={() => focusObject(e.equipmentId!)}>
+              <button type="button" className="text-[#5d636b] hover:underline" onClick={() => focusObject(e.equipmentId!)}>
                 {e.equipmentId}
               </button>
             )}
@@ -93,12 +93,12 @@ function Telemetry() {
   const d = data;
   return (
     <div className="grid h-full grid-cols-2 gap-2 p-2">
-      <div className="flex min-h-0 flex-col rounded border border-slate-800 p-1">
-        <div className="px-1 text-[11px] font-semibold text-slate-400">Températures (°C) — simulées</div>
+      <div className="flex min-h-0 flex-col rounded border border-ink/10 p-1">
+        <div className="px-1 text-[11px] font-semibold text-ink/68">Températures (°C) — simulées</div>
         <div className="min-h-0 flex-1">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={d} margin={{ top: 6, right: 12, left: -16, bottom: 0 }}>
-              <CartesianGrid stroke="#1e293b" />
+              <CartesianGrid stroke="#e2e5e8" />
               <XAxis dataKey="t" {...axis} tickFormatter={(v) => `${Math.round(v)}s`} />
               <YAxis {...axis} domain={[0, 90]} />
               <Tooltip {...tip} />
@@ -112,17 +112,17 @@ function Telemetry() {
           </ResponsiveContainer>
         </div>
       </div>
-      <div className="flex min-h-0 flex-col rounded border border-slate-800 p-1">
-        <div className="px-1 text-[11px] font-semibold text-slate-400">Débits (L/h) — simulés</div>
+      <div className="flex min-h-0 flex-col rounded border border-ink/10 p-1">
+        <div className="px-1 text-[11px] font-semibold text-ink/68">Débits (L/h) — simulés</div>
         <div className="min-h-0 flex-1">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={d} margin={{ top: 6, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#1e293b" />
+              <CartesianGrid stroke="#e2e5e8" />
               <XAxis dataKey="t" {...axis} tickFormatter={(v) => `${Math.round(v)}s`} />
               <YAxis {...axis} />
               <Tooltip {...tip} />
               <Legend wrapperStyle={{ fontSize: 10 }} />
-              <Line type="stepAfter" dataKey="receptionFlow" name="Réception" stroke="#e2e8f0" dot={false} isAnimationActive={false} />
+              <Line type="stepAfter" dataKey="receptionFlow" name="Réception" stroke="#172536" dot={false} isAnimationActive={false} />
               <Line type="stepAfter" dataKey="feedFlow" name="Pasteurisateur" stroke="#38bdf8" dot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -149,7 +149,7 @@ function Dashboard() {
   const volData = sim.batches.map((b) => ({ id: b.id, volume: b.volumeInitial, fill: statusColor(b), status: releaseLabel(b.release) }));
   return (
     <div className="grid h-full grid-cols-[12rem_minmax(0,1fr)_11rem_11rem] gap-2 p-2">
-      <div className="space-y-1 overflow-y-auto rounded border border-slate-800 p-2">
+      <div className="space-y-1 overflow-y-auto rounded border border-ink/10 p-2">
         <KV k="Lots arrivés" v={`${arrived.length} / ${sim.batches.length}`} />
         <KV k="Libérés" v={released} tone="ok" />
         <KV k="Rejetés" v={rejected} tone={rejected ? "alarm" : undefined} />
@@ -157,11 +157,11 @@ function Dashboard() {
         <KV k="Volume pasteurisé" v={`${processed.toLocaleString("fr-FR")} L`} tone="info" />
         <KV k="Conformité pasteurisation" v={pasteurized.length ? `${compliant}/${pasteurized.length} lots` : "—"} />
         <KV k="Dérivations totales" v={diversions} tone={diversions ? "warn" : undefined} />
-        <p className="pt-1 text-[10px] text-amber-300/80">Valeurs simulées.</p>
+        <p className="pt-1 text-[11px] text-[#1c1f23]/80">Valeurs simulées.</p>
       </div>
-      <div className="min-h-0 overflow-auto rounded border border-slate-800">
+      <div className="min-h-0 overflow-auto rounded border border-ink/10">
         <table className="w-full whitespace-nowrap text-left text-[11px]">
-          <thead className="sticky top-0 bg-slate-900 text-slate-400">
+          <thead className="sticky top-0 bg-cream text-ink/68">
             <tr>
               {["Lot", "Ferme", "Vol. (L)", "MilkScan AI", "Pasteurisation", "Cuve", "Station 2", "Statut", "Libération"].map((h) => (
                 <th key={h} className="px-2 py-1 font-semibold">
@@ -175,11 +175,11 @@ function Dashboard() {
               <tr
                 key={b.id}
                 onClick={() => focusObject(b.tankId ?? b.targetTank ?? "TK-101")}
-                className={`cursor-pointer border-t border-slate-800 hover:bg-slate-800/70 ${i === sim.proc.batchIndex ? "bg-sky-950/40" : ""}`}
+                className={`cursor-pointer border-t border-ink/10 hover:bg-cream/80 ${i === sim.proc.batchIndex ? "bg-[#eceef0]/40" : ""}`}
                 title="Cliquer pour cibler la cuve en 3D"
               >
-                <td className="px-2 py-1 font-mono text-sky-200">{b.id}</td>
-                <td className="px-2 py-1 text-slate-300">{b.farm}</td>
+                <td className="px-2 py-1 font-mono text-[#1c1f23]">{b.id}</td>
+                <td className="px-2 py-1 text-ink/80">{b.farm}</td>
                 <td className="px-2 py-1 font-mono">{b.volumeInitial}</td>
                 <td className="px-2 py-1">{b.milkscan ? b.milkscan.decision : "—"}</td>
                 <td className="px-2 py-1">
@@ -197,12 +197,12 @@ function Dashboard() {
           </tbody>
         </table>
       </div>
-      <div className="flex min-h-0 flex-col rounded border border-slate-800 p-1">
-        <div className="px-1 text-[11px] font-semibold text-slate-400">Occupation des cuves (%)</div>
+      <div className="flex min-h-0 flex-col rounded border border-ink/10 p-1">
+        <div className="px-1 text-[11px] font-semibold text-ink/68">Occupation des cuves (%)</div>
         <div className="min-h-0 flex-1">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={tankData} margin={{ top: 6, right: 6, left: -22, bottom: 0 }}>
-              <CartesianGrid stroke="#1e293b" />
+              <CartesianGrid stroke="#e2e5e8" />
               <XAxis dataKey="id" {...axis} />
               <YAxis {...axis} domain={[0, 100]} />
               <Tooltip {...tip} formatter={(v, _n, p) => [`${v} % (${(p.payload as { batch: string }).batch})`, "Occupation"]} />
@@ -215,12 +215,12 @@ function Dashboard() {
           </ResponsiveContainer>
         </div>
       </div>
-      <div className="flex min-h-0 flex-col rounded border border-slate-800 p-1">
-        <div className="px-1 text-[11px] font-semibold text-slate-400">Volume par lot (couleur = statut)</div>
+      <div className="flex min-h-0 flex-col rounded border border-ink/10 p-1">
+        <div className="px-1 text-[11px] font-semibold text-ink/68">Volume par lot (couleur = statut)</div>
         <div className="min-h-0 flex-1">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={volData} margin={{ top: 6, right: 6, left: -10, bottom: 0 }}>
-              <CartesianGrid stroke="#1e293b" />
+              <CartesianGrid stroke="#e2e5e8" />
               <XAxis dataKey="id" {...axis} />
               <YAxis {...axis} />
               <Tooltip {...tip} formatter={(v, _n, p) => [`${v} L — ${(p.payload as { status: string }).status}`, "Volume"]} />
@@ -249,10 +249,10 @@ function Trace() {
             key={x.id}
             type="button"
             onClick={() => setSel(x.id)}
-            className={`rounded border px-2 py-1 text-left text-xs ${x.id === b.id ? "border-sky-500 bg-sky-950/50 text-sky-100" : "border-slate-800 text-slate-300 hover:bg-slate-800"}`}
+            className={`rounded border px-2 py-1 text-left text-xs ${x.id === b.id ? "border-[#1c1f23] bg-[#eceef0]/50 text-[#eceef0]" : "border-ink/10 text-ink/80 hover:bg-cream"}`}
           >
             <div className="font-mono">{x.id}</div>
-            <div className="text-[10px]">{x.arrivalTime === null ? "à venir" : releaseLabel(x.release)}</div>
+            <div className="text-[11px]">{x.arrivalTime === null ? "à venir" : releaseLabel(x.release)}</div>
           </button>
         ))}
       </div>
@@ -266,8 +266,8 @@ function TraceRecord({ sim, b }: { sim: SimState; b: Batch }) {
   const s2 = b.screening2;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-4 gap-2 overflow-y-auto text-xs">
-      <div className="rounded border border-slate-800 p-2">
-        <div className="mb-1 font-semibold text-slate-400">1–2 · Origine & décision MilkScan AI</div>
+      <div className="rounded border border-ink/10 p-2">
+        <div className="mb-1 font-semibold text-ink/68">1–2 · Origine & décision MilkScan AI</div>
         <KV k="Ferme" v={b.farm} />
         <KV k="Fournisseur" v={b.supplier} />
         <KV k="Arrivée" v={b.arrivalTime !== null ? clock(b.arrivalTime) : "—"} />
@@ -275,8 +275,8 @@ function TraceRecord({ sim, b }: { sim: SimState; b: Batch }) {
         <KV k="Décision MilkScan AI" v={b.milkscan ? b.milkscan.decision : "—"} tone={b.milkscan ? (b.milkscan.decision === "ACCEPTÉ" ? "ok" : "alarm") : undefined} />
         <KV k="Heure décision" v={b.milkscan ? clock(b.milkscan.time) : "—"} />
       </div>
-      <div className="rounded border border-slate-800 p-2">
-        <div className="mb-1 font-semibold text-slate-400">3–4 · Pasteurisation & refroidissement</div>
+      <div className="rounded border border-ink/10 p-2">
+        <div className="mb-1 font-semibold text-ink/68">3–4 · Pasteurisation & refroidissement</div>
         <KV k="Profil requis" v={`${p.requiredTemp} °C / ${p.requiredHold} s`} />
         <KV k="T min (passage avant)" v={fmt(p.minForwardTemp, 1, "°C")} />
         <KV k="T max chambreur" v={fmt(p.maxTemp, 1, "°C")} />
@@ -286,8 +286,8 @@ function TraceRecord({ sim, b }: { sim: SimState; b: Batch }) {
         <KV k="Statut" v={p.status} tone={p.status === "conforme" ? "ok" : undefined} />
         <KV k="T tank tampon (fin refroid.)" v={fmt(b.cooling.outletTemp, 1, "°C")} />
       </div>
-      <div className="rounded border border-slate-800 p-2">
-        <div className="mb-1 font-semibold text-slate-400">5–6 · Stockage & vérification</div>
+      <div className="rounded border border-ink/10 p-2">
+        <div className="mb-1 font-semibold text-ink/68">5–6 · Stockage & vérification</div>
         <KV k="Cuve" v={b.tankId ?? "—"} />
         <KV k="Remplissage" v={b.filling} />
         <KV k="T cuve" v={b.tankId ? fmt(sim.tanks[b.tankId].temp, 1, "°C") : "—"} />
@@ -295,17 +295,17 @@ function TraceRecord({ sim, b }: { sim: SimState; b: Batch }) {
         <KV k="Décision station 2" v={s2 ? DECISION_LABEL[s2.decision] : "—"} tone={s2?.decision === "CONFORME" ? "ok" : s2 ? "warn" : undefined} />
         {b.lab2 && <KV k="Labo" v={b.lab2} />}
         <div className="mt-1">
-          <span className="text-slate-400">Étapes : </span>
+          <span className="text-ink/68">Étapes : </span>
           {b.stages.map((s, i) => (
-            <span key={i} title={STAGES[i].name} className={`mr-0.5 inline-block h-2 w-4 rounded ${s === "done" ? "bg-emerald-500" : s === "active" ? "bg-sky-500" : s === "blocked" ? "bg-red-500" : s === "warning" ? "bg-amber-500" : "bg-slate-700"}`} />
+            <span key={i} title={STAGES[i].name} className={`mr-0.5 inline-block h-2 w-4 rounded ${s === "done" ? "bg-emerald-500" : s === "active" ? "bg-[#1c1f23]" : s === "blocked" ? "bg-red-500" : s === "warning" ? "bg-[#5d636b]" : "bg-[#e2e5e8]"}`} />
           ))}
         </div>
       </div>
-      <div className="flex min-h-0 flex-col rounded border border-slate-800 p-2">
-        <div className="mb-1 font-semibold text-slate-400">7 · Libération</div>
+      <div className="flex min-h-0 flex-col rounded border border-ink/10 p-2">
+        <div className="mb-1 font-semibold text-ink/68">7 · Libération</div>
         <KV k="Statut" v={b.arrivalTime === null ? "à venir" : releaseLabel(b.release)} tone={b.arrivalTime === null ? undefined : releaseTone(b.release)} />
         <KV k="Heure" v={b.releaseTime !== null ? clock(b.releaseTime) : "—"} />
-        <div className="mt-1 min-h-0 flex-1 overflow-y-auto font-mono text-[10px] text-slate-400">
+        <div className="mt-1 min-h-0 flex-1 overflow-y-auto font-mono text-[11px] text-ink/68">
           {b.log.map((l, i) => (
             <div key={i}>
               {clock(l.t)} {l.text}

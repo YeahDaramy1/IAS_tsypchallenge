@@ -50,6 +50,8 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     raw: b.raw,
     post: b.post,
     heatingFault: !!b.heatingFault,
+    exchangerFault: !!b.exchangerFault,
+    probe: null,
     targetTank: b.targetTank,
     tankId: null,
     filling: "en attente",
@@ -63,6 +65,7 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
       minHoldingTime: null,
       diversions: 0,
       forwardVolume: 0,
+      exposedVolume: 0,
       startTime: null,
       endTime: null,
     },
@@ -207,6 +210,7 @@ export function createInitialState(scenarioId: number, rules: RulesConfig = DEFA
     eventSeq: 0,
     lastSample: -1,
     fault: "none",
+    exchanger: "none",
     line: "propre",
     cip: { active: false, phase: 0, phaseTime: 0, temp: 20, cond: 0.3, cycles: 0, lastEnd: null },
   };
@@ -292,6 +296,7 @@ function nextBatch(s: SimState) {
     s.phys.sampleLevel1 = 0;
     s.phys.sampleLevel2 = 0;
     s.fault = "none";
+    s.exchanger = "none";
     batchOf(s).stages[0] = "active";
     log(s, "info", `Lot suivant : ${batchOf(s).id}`);
   } else {
@@ -442,6 +447,17 @@ function stagePasteurization(s: SimState, dt: number) {
     s.fault = "active";
     log(s, "alarm", "Défaut d'alimentation vapeur : la température de l'eau chaude chute (simulé)", "E-310");
   }
+  // Anomalie de l'échangeur E-301 (scénario 6) : encrassement des plaques et différentiel de pression inversé
+  if (b.exchangerFault && s.exchanger === "none" && rec.forwardVolume >= 0.3 * b.volumeInitial) {
+    s.exchanger = "active";
+    log(
+      s,
+      "alarm",
+      "ALERTE échangeur E-301 : encrassement des plaques et différentiel de pression inversé (PDT-301 < 0) — risque de contamination croisée. La ligne continue : arrêtez la production ou réparez l'échangeur",
+      "E-301",
+    );
+  }
+  const exFault = s.exchanger === "active";
   const hwTarget = s.pumps["P-310"].running ? (s.fault === "active" ? 71.5 : R.hwSetpoint) : 30;
   ph.hwTemp = approach(ph.hwTemp, hwTarget, s.fault === "active" ? 3 : 4, dt);
 
@@ -464,6 +480,7 @@ function stagePasteurization(s: SimState, dt: number) {
   }
   const heatAvailable = s.pumps["P-310"].running && tcv.open && tcv.opening > 0;
   if (ph.feedFlow > 0) {
+    // Plaques encrassées : moins de chaleur transmise au lait
     const maxReach = ph.hwTemp - 2 - (100 - tcv.opening) * 0.02;
     const tgt = heatAvailable ? Math.min(targetProduct, maxReach) : 10;
     ph.productHeatTemp = approach(ph.productHeatTemp, tgt, 1.5, dt);
@@ -475,6 +492,8 @@ function stagePasteurization(s: SimState, dt: number) {
   if (ph.feedFlow <= 0) reasons.push("débit nul");
   if (ph.holdEndTemp < R.requiredTemp) reasons.push(`T chambreur ${ph.holdEndTemp.toFixed(2)} °C < ${R.requiredTemp} °C`);
   if (ph.feedFlow > 0 && ph.holdingTime < R.requiredHold) reasons.push(`temps de chambrage ${ph.holdingTime.toFixed(1)} s < ${R.requiredHold} s`);
+  // Anomalie E-301 : pas de dérivation automatique, la ligne continue (décision de l'opérateur) ; le lait envoyé
+  // en avant pendant l'anomalie est compté comme exposé et rend le lot affecté.
   ph.compliant = reasons.length === 0;
   ph.compliantFor = ph.compliant ? ph.compliantFor + dt : 0;
 
@@ -501,7 +520,7 @@ function stagePasteurization(s: SimState, dt: number) {
 
   // Section de régénération (efficacité ~85 %) : le lait pasteurisé chaud préchauffe le lait cru entrant.
   // En dérivation, le lait chaud ne revient plus côté régénération : le préchauffage s'effondre.
-  const REGEN = 0.85;
+  const REGEN = exFault ? 0.55 : 0.85;
   const rawIn = b.raw.temp;
   ph.regenOut = approach(ph.regenOut, ph.feedFlow > 0 ? (forward ? rawIn + REGEN * (ph.holdEndTemp - rawIn) : 18) : ph.regenOut, 2, dt);
   ph.pastRegenOut = approach(ph.pastRegenOut, forward ? ph.holdEndTemp - REGEN * (ph.holdEndTemp - rawIn) : ph.pastRegenOut, 2, dt);
@@ -515,8 +534,11 @@ function stagePasteurization(s: SimState, dt: number) {
     p.message = `Alimentation arrêtée : ${feedIssues.join(", ")}`;
   } else if (forward) {
     p.status = "normal";
-    p.message = `Pasteurisation conforme — ${ph.holdEndTemp.toFixed(1)} °C / ${ph.holdingTime.toFixed(1)} s → refroidissement`;
+    p.message = exFault
+      ? `ALERTE E-301 — la production continue, lait exposé : ${Math.round(rec.exposedVolume).toLocaleString("fr-FR")} L`
+      : `Pasteurisation conforme — ${ph.holdEndTemp.toFixed(1)} °C / ${ph.holdingTime.toFixed(1)} s → refroidissement`;
     const dv = (ph.feedFlow / 3600) * COMP * dt;
+    if (exFault) rec.exposedVolume = Math.min(b.volumeInitial, rec.exposedVolume + dv);
     rec.forwardVolume = Math.min(b.volumeInitial, rec.forwardVolume + dv);
     s.tanks["TK-101"].volume = Math.max(0, b.volumeInitial - rec.forwardVolume);
     const buf = s.tanks["TK-401"];
@@ -730,11 +752,13 @@ export function releaseChecks(s: SimState, b: Batch) {
     { label: "Refroidissement ≤ T max stockage", ok: b.cooling.status === "conforme" },
     { label: "Cuve dédiée, sans mélange de lots", ok: !!tk && tk.kind === "storage" && tk.batchId === b.id },
     { label: "Vérification post-procédé (station 2 / labo)", ok: b.screening2?.decision === "CONFORME" || b.lab2 === "conforme" },
+    { label: "Aucun lait exposé à l'anomalie de l'échangeur E-301", ok: b.pasteurization.exposedVolume <= 0 },
   ];
 }
 
 export function finalStatus(s: SimState, b: Batch): Batch["release"] {
   if (b.milkscan?.decision === "REFUSÉ") return "REJETÉ";
+  if (b.pasteurization.exposedVolume > 0) return "REJETÉ"; // passé par l'échangeur en anomalie : lot affecté, bloqué
   if (b.lab2 === "non conforme" || (b.screening2?.decision === "NON_CONFORME" && b.lab2 !== "conforme")) return "REJETÉ";
   return releaseChecks(s, b).every((c) => c.ok) ? "LIBÉRÉ" : "EN_ATTENTE";
 }
@@ -757,7 +781,14 @@ function stageRelease(s: SimState, dt: number) {
       p.message = `${b.id} LIBÉRÉ`;
     } else if (b.release === "REJETÉ") {
       b.stages[6] = "blocked";
-      log(s, "alarm", `${b.id} REJETÉ à la libération`, "REL-701");
+      log(
+        s,
+        "alarm",
+        b.pasteurization.exposedVolume > 0
+          ? `${b.id} REJETÉ à la libération : ${Math.round(b.pasteurization.exposedVolume).toLocaleString("fr-FR")} L exposés à l'anomalie de l'échangeur E-301`
+          : `${b.id} REJETÉ à la libération`,
+        "REL-701",
+      );
       p.message = `${b.id} REJETÉ`;
     } else {
       b.stages[6] = "warning";
@@ -802,7 +833,9 @@ function updateSensors(s: SimState) {
   const feedOn = ph.feedFlow > 0;
   const pPast = feedOn && fwd ? ph.pressure + 0.6 + jitter(t, 30, 0.02) : 0.2;
   setSensor(s, "PI-302", pPast);
-  setSensor(s, "PDT-301", pPast - s.sensors["PI-301"].value);
+  setSensor(s, "PDT-301", s.exchanger === "active" ? -0.35 + jitter(t, 32, 0.02) : pPast - s.sensors["PI-301"].value);
+  // Le différentiel n'a pas de seuil fixe (il est négatif en dérivation normale) : l'alarme suit l'anomalie de l'échangeur.
+  s.sensors["PDT-301"].inAlarm = s.exchanger === "active";
   setSensor(s, "TT-311", s.pumps["P-310"].running ? ph.hwTemp - (feedOn ? 6 : 1) : ph.hwTemp);
   const tcvS = s.valves["TCV-310"];
   setSensor(s, "PT-315", tcvS.open && tcvS.opening > 0 ? 0.3 + tcvS.opening * 0.025 : 0);

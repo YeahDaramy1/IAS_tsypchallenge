@@ -2,16 +2,16 @@
 
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { STAGES } from "../_lib/scenarios";
+import { useLatestProbe } from "@/lib/probe";
 import { startPublisher } from "../_lib/telemetry";
 import { startSimCommandListener } from "../_lib/simCommands";
 import { useSim } from "../_lib/store";
 import { LabelLayer } from "./scene/core";
 import Scene from "./scene/Scene";
-import { CleaningButton, MilkScanButtons } from "./ui/ActionButtons";
 import { BottomPanel } from "./ui/BottomPanel";
-import { Sidebar, TopBar } from "./ui/Controls";
+import { ControlPanel, EmergencyButton, NextAction, TopBar } from "./ui/Controls";
 import { Inspector } from "./ui/Inspector";
+import { OptionsDrawer } from "./ui/OptionsDrawer";
 import { RulesDialog } from "./ui/RulesDialog";
 
 /** Horloge de simulation : 10 pas fixes de 0,1 s par seconde réelle (× vitesse). */
@@ -37,6 +37,17 @@ function TelemetryPublisher() {
 /** Listens for IoT production-start commands and acknowledges them (received / started / failed). */
 function IotCommandListener() {
   useEffect(() => startSimCommandListener(), []);
+  return null;
+}
+
+/** Applies the reception prototype's latest fresh measurement (ESP32 via the platform) to the lot waiting at reception. */
+function ProbeFeed() {
+  const { reading, fresh } = useLatestProbe(5000);
+  const enabled = useSim((s) => s.ui.useProbe);
+  const apply = useSim((s) => s.applyProbe);
+  useEffect(() => {
+    if (enabled && fresh && reading) apply(reading);
+  }, [enabled, fresh, reading, apply]);
   return null;
 }
 
@@ -66,52 +77,32 @@ function SceneOverlay({ fullscreen, onToggleFullscreen }: { fullscreen: boolean;
   const selected = useSim((s) => s.ui.selectedId);
   const focus = useSim((s) => s.ui.focus);
   const focusPreset = useSim((s) => s.focusPreset);
-  const sim = useSim((s) => s.sim);
-  const a = useSim();
   const showBack = selected || focus.key !== "usine";
-  const stage = STAGES[Math.min(6, sim.proc.stage)];
+  const ctl = "flex min-h-11 items-center gap-2 rounded-md border-2 px-4 text-[16px] font-medium";
   return (
     <>
       {showBack && (
-        <button
-          type="button"
-          onClick={() => focusPreset("usine")}
-          className="absolute left-3 top-3 rounded border border-sky-500 bg-sky-600/90 px-3 py-1.5 text-xs font-bold tracking-wide text-white shadow hover:bg-sky-500"
-        >
-          RETOUR À LA VUE COMPLÈTE
+        <button type="button" onClick={() => focusPreset("usine")} className={`absolute left-4 top-4 border-[#1c1f23] bg-[#1c1f23] text-white hover:bg-[#33383f] ${ctl}`}>
+          Revenir à la vue complète
         </button>
       )}
       <button
         type="button"
         onClick={onToggleFullscreen}
         title={fullscreen ? "Quitter le plein écran (Échap)" : "Afficher la 3D en plein écran"}
-        className="absolute right-3 top-3 flex items-center gap-1.5 rounded border border-slate-500 bg-slate-900/85 px-3 py-1.5 text-xs font-bold text-slate-100 shadow hover:bg-slate-800"
+        className={`absolute right-4 top-4 border-[#9aa0a6] bg-white text-[#1c1f23] hover:bg-[#eceef0] ${ctl}`}
       >
-        {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+        {fullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
         {fullscreen ? "Quitter le plein écran" : "Plein écran"}
       </button>
-      <div className="absolute bottom-3 left-3 w-[22rem] space-y-2 rounded-lg border border-slate-700 bg-slate-950/85 p-2.5 shadow-xl backdrop-blur">
-        <div className="text-[11px] text-slate-300">
-          <span className="font-bold text-sky-300">{sim.cip.active ? "NEP" : `Étape ${Math.min(7, sim.proc.stage + 1)}/7`}</span> — {sim.cip.active ? "Nettoyage en place" : stage.name}
-          <div className="truncate text-slate-400" title={sim.proc.message}>
-            {sim.proc.message}
-          </div>
+      {fullscreen && (
+        <div className="absolute bottom-4 left-4 w-[22rem] space-y-3 rounded-md border-2 border-[#c9cdd2] bg-[#f2f3f4] p-4">
+          <NextAction compact />
+          <EmergencyButton />
         </div>
-        <MilkScanButtons big={fullscreen} />
-        <CleaningButton big={fullscreen} />
-        {fullscreen && (
-          <div className="flex gap-1.5">
-            <button type="button" onClick={sim.paused ? a.resume : a.pause} className="flex-1 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs font-semibold text-slate-100 hover:bg-slate-700">
-              {sim.paused ? "REPRENDRE" : "PAUSE"}
-            </button>
-            <button type="button" onClick={sim.emergency ? a.rearm : a.emergencyStop} className="flex-1 rounded border border-red-500 bg-red-700 px-2 py-1 text-xs font-semibold text-white hover:bg-red-600">
-              {sim.emergency ? "RÉARMER" : "ARRÊT D'URGENCE"}
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="pointer-events-none absolute bottom-2 right-3 rounded bg-slate-950/70 px-2 py-1 text-[10px] text-amber-300">
-        Données simulées · temps de transfert compressé · simulation pédagogique non certifiée
+      )}
+      <div className="pointer-events-none absolute bottom-3 right-4 bg-white/85 px-2.5 py-1 text-[13px] text-[#5d636b]">
+        Données simulées · simulation pédagogique non certifiée
       </div>
     </>
   );
@@ -156,7 +147,7 @@ function SceneArea() {
     } else setExpanded(true);
   };
   return (
-    <div ref={ref} className={expanded ? "fixed inset-0 z-40 bg-slate-950" : "relative min-h-0 flex-1 bg-slate-950"}>
+    <div ref={ref} className={expanded ? "fixed inset-0 z-40 bg-white" : "relative min-h-0 flex-1 bg-white"}>
       <Scene />
       <LabelLayer />
       <SceneOverlay fullscreen={fullscreen} onToggleFullscreen={toggle} />
@@ -166,14 +157,15 @@ function SceneArea() {
 
 export default function DigitalTwinApp() {
   return (
-    <div className="fixed inset-0 flex flex-col bg-slate-950 font-sans text-slate-100">
+    <div className="fixed inset-0 flex flex-col bg-white font-sans text-ink">
       <SimulationDriver />
       <TelemetryPublisher />
       <IotCommandListener />
+      <ProbeFeed />
       <Keyboard />
       <TopBar />
       <div className="flex min-h-0 flex-1">
-        <Sidebar />
+        <ControlPanel />
         <div className="flex min-w-0 flex-1 flex-col">
           <SceneArea />
           <BottomPanel />
@@ -181,6 +173,7 @@ export default function DigitalTwinApp() {
         <Inspector />
       </div>
       <RulesDialog />
+      <OptionsDrawer />
     </div>
   );
 }

@@ -51,8 +51,8 @@ export default function Scene() {
       gl={{ antialias: true, preserveDrawingBuffer: false }}
       onPointerMissed={() => (document.body.style.cursor = "auto")}
     >
-      <color attach="background" args={["#141a22"]} />
-      <fog attach="fog" args={["#141a22", 90, 220]} />
+      <color attach="background" args={["#edf2f8"]} />
+      <fog attach="fog" args={["#edf2f8", 90, 220]} />
       <hemisphereLight args={["#dbe7f5", "#30353c", 0.65]} />
       <ambientLight intensity={0.18} />
       <directionalLight

@@ -17,6 +17,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from app.core.integrity import verify_model_file
+
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "iot"
 MODEL_FILE = MODEL_DIR / "MilkScan_IoT_model.joblib"
@@ -62,6 +64,7 @@ def load_bundle() -> dict:
     if not MODEL_FILE.exists():
         raise FileNotFoundError(
             "Modèle IoT introuvable. Lancez d'abord : python scripts/train_milkscan_iot.py")
+    verify_model_file(MODEL_FILE)          # joblib.load exécute du code : l'empreinte du fichier doit correspondre
     return joblib.load(MODEL_FILE)
 
 

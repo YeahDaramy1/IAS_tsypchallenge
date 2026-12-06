@@ -54,6 +54,8 @@ export interface PasteurizationRecord {
   minHoldingTime: number | null;
   diversions: number;
   forwardVolume: number;
+  /** Volume envoyé en avant pendant l'anomalie de l'échangeur E-301 (lait exposé : le lot est affecté). */
+  exposedVolume: number;
   startTime: number | null;
   endTime: number | null;
 }
@@ -69,6 +71,10 @@ export interface Batch {
   raw: RawProfile;
   post: RawProfile;
   heatingFault: boolean;
+  /** Scénario 6 : anomalie de l'échangeur à plaques E-301 */
+  exchangerFault: boolean;
+  /** Real reception measurement from the ESP32 prototype, when one was applied to this lot */
+  probe: { seq: number; at: string; deviceId: string; ph: number | null; ec25: number | null; temp: number | null } | null;
   targetTank: string | null;
   tankId: string | null;
   filling: "en attente" | "en cours" | "rempli" | "non applicable";
@@ -226,6 +232,8 @@ export interface SimState {
   eventSeq: number;
   lastSample: number;
   fault: "none" | "active" | "cleared";
+  /** Anomalie de l'échangeur à plaques E-301 (encrassement + différentiel de pression inversé) */
+  exchanger: "none" | "active" | "cleared";
   /** État hygiénique de la ligne de pasteurisation */
   line: "propre" | "en production" | "à nettoyer" | "nettoyage";
   cip: CipState;

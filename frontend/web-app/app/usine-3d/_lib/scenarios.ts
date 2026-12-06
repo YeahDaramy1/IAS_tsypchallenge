@@ -8,6 +8,7 @@ export interface BatchSeed {
   raw: RawProfile;
   post: RawProfile;
   heatingFault?: boolean;
+  exchangerFault?: boolean;
   targetTank: string;
 }
 
@@ -70,6 +71,15 @@ export const SCENARIOS: Scenario[] = [
       { id: "LOT-001", farm: "Ferme El Amel (Béja)", supplier: "Coopérative Laitière du Nord", volume: 3000, raw: NORMAL_RAW, post: NORMAL_POST, targetTank: "T-501" },
       { id: "LOT-002", farm: "Ferme Ennour (Mateur)", supplier: "Coopérative Laitière du Nord", volume: 2400, raw: { ph: 6.66, ec25: 4.9, temp: 5.2, turbV: 2.2 }, post: { ph: 6.68, ec25: 4.95, temp: 4.0, turbV: 2.1 }, targetTank: "T-502" },
       { id: "LOT-003", farm: "Ferme Sidi Thabet", supplier: "Centre de collecte Ariana", volume: 3400, raw: { ph: 6.74, ec25: 4.6, temp: 4.1, turbV: 2.0 }, post: { ph: 6.73, ec25: 4.62, temp: 3.8, turbV: 2.0 }, targetTank: "T-503" },
+    ],
+  },
+  {
+    id: 6,
+    name: "6 · Anomalie de l'échangeur E-301",
+    description:
+      "En pleine pasteurisation, les plaques de l'échangeur E-301 s'encrassent et le différentiel de pression s'inverse (PDT-301 < 0) : l'échangeur passe en alarme, le lait est dérivé et une alerte part vers le tableau de bord.",
+    batches: [
+      { id: "LOT-001", farm: "Ferme El Amel (Béja)", supplier: "Coopérative Laitière du Nord", volume: 3000, raw: NORMAL_RAW, post: NORMAL_POST, exchangerFault: true, targetTank: "T-501" },
     ],
   },
 ];

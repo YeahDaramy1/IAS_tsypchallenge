@@ -1,40 +1,39 @@
 "use client";
 
-import { ArrowRight, Crosshair, X } from "lucide-react";
+import { Crosshair, X } from "lucide-react";
 import { useState } from "react";
 import { CATALOG } from "../../_lib/catalog";
 import { STORAGE_TANKS, releaseChecks } from "../../_lib/engine";
 import { DECISION_LABEL, NOMINAL_FEED_FLOW, holdingTimeFor } from "../../_lib/rules";
 import { STAGES, clock } from "../../_lib/scenarios";
 import { useSim } from "../../_lib/store";
-import type { Sensor, SimState } from "../../_lib/types";
+import type { Sensor } from "../../_lib/types";
 import { CleaningButton, MilkScanButtons } from "./ActionButtons";
 import { Badge, Btn, KV, Section, SimulatedNote, fmt, releaseLabel, releaseTone } from "./common";
 
 export function Inspector() {
   const selectedId = useSim((s) => s.ui.selectedId);
   const a = useSim();
-  const sim = a.sim;
-  if (!selectedId || !CATALOG[selectedId]) return <Overview sim={sim} />;
+  if (!selectedId || !CATALOG[selectedId]) return null;
   const info = CATALOG[selectedId];
   const link = (id: string) => {
     const clean = id.split(" ")[0];
     return CATALOG[clean] ? (
-      <button key={id} type="button" onClick={() => a.focusObject(clean)} className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[11px] text-sky-200 hover:bg-slate-700">
+      <button key={id} type="button" onClick={() => a.focusObject(clean)} className="rounded border border-ink/15 bg-cream px-1.5 py-0.5 text-[11px] text-[#1c1f23] hover:bg-[#e2e5e8]">
         {id}
       </button>
     ) : (
-      <span key={id} className="rounded border border-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300">
+      <span key={id} className="rounded border border-ink/10 px-1.5 py-0.5 text-[11px] text-ink/80">
         {id}
       </span>
     );
   };
   return (
-    <aside className="flex w-[22rem] shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-slate-950/95">
-      <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-3 py-2.5">
+    <aside className="flex w-[22rem] shrink-0 flex-col overflow-y-auto border-l border-ink/10 bg-white/95">
+      <div className="flex items-start justify-between gap-2 border-b border-ink/10 px-3 py-2.5">
         <div>
-          <div className="font-mono text-xs text-sky-300">{info.id}</div>
-          <h2 className="text-sm font-bold leading-tight text-slate-50">{info.name}</h2>
+          <div className="font-mono text-xs text-[#1c1f23]">{info.id}</div>
+          <h2 className="text-sm font-bold leading-tight text-ink">{info.name}</h2>
           <div className="mt-1 flex flex-wrap gap-1">
             <Badge tone="info">{info.category}</Badge>
             <Badge>Étape {info.stage + 1} · {STAGES[info.stage].short}</Badge>
@@ -44,7 +43,7 @@ export function Inspector() {
           <X className="h-4 w-4" />
         </Btn>
       </div>
-      <div className="border-b border-slate-800 px-3 py-2">
+      <div className="border-b border-ink/10 px-3 py-2">
         <Btn tone="primary" className="w-full" onClick={() => a.focusPreset("usine")}>
           RETOUR À LA VUE COMPLÈTE
         </Btn>
@@ -53,19 +52,19 @@ export function Inspector() {
         </Btn>
       </div>
       <Section title="Description">
-        <p className="text-xs leading-relaxed text-slate-300">{info.description}</p>
-        <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
-          <span className="font-semibold text-slate-400">Rôle : </span>
+        <p className="text-xs leading-relaxed text-ink/80">{info.description}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-ink/90">
+          <span className="font-semibold text-ink/68">Rôle : </span>
           {info.role}
         </p>
       </Section>
       <Section title="Connexions">
         <div className="flex flex-wrap items-center gap-1 text-xs">
-          <span className="w-12 text-slate-500">Entrées</span>
+          <span className="w-12 text-ink/60">Entrées</span>
           {info.inputs.map(link)}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
-          <span className="w-12 text-slate-500">Sorties</span>
+          <span className="w-12 text-ink/60">Sorties</span>
           {info.outputs.map(link)}
         </div>
       </Section>
@@ -104,10 +103,10 @@ function ValveRow({ id }: { id: string }) {
   const a = useSim();
   return (
     <div className="flex items-center justify-between gap-1 text-xs">
-      <button type="button" className="font-mono text-amber-200 hover:underline" onClick={() => a.focusObject(id)}>
+      <button type="button" className="font-mono text-[#1c1f23] hover:underline" onClick={() => a.focusObject(id)}>
         {id}
       </button>
-      <span className="flex-1 truncate px-1 text-slate-400">{v.name}</span>
+      <span className="flex-1 truncate px-1 text-ink/68">{v.name}</span>
       <Badge tone={v.open ? "ok" : "default"}>{v.kind === "diversion" ? (v.open ? "avant" : "dérivation") : v.open ? "ouverte" : "fermée"}</Badge>
       <Btn className="px-1 py-0" onClick={() => a.setValve(id, !v.open)}>
         {v.open ? "Fermer" : "Ouvrir"}
@@ -137,7 +136,7 @@ function ValvePanel({ id }: { id: string }) {
           Mode auto
         </Btn>
       </div>
-      <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
+      <p className="mt-1.5 text-[11px] leading-snug text-ink/60">
         La position des vannes conditionne les routes de produit : fermer une vanne sur la route active arrête le transfert.
       </p>
     </Section>
@@ -156,24 +155,24 @@ function DiversionPanel() {
   return (
     <>
       <Section title="Principe de fonctionnement">
-        <svg viewBox="0 0 300 120" className="mb-2 w-full rounded bg-slate-900">
+        <svg viewBox="0 0 300 120" className="mb-2 w-full rounded bg-cream">
           <defs>
             <marker id="arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-              <path d="M0,0 L6,3 L0,6 z" fill="#94a3b8" />
+              <path d="M0,0 L6,3 L0,6 z" fill="#8a96a3" />
             </marker>
           </defs>
           <line x1="10" y1="45" x2="128" y2="45" stroke={ph.feedFlow > 0 ? "#ff8a2a" : "#475569"} strokeWidth="6" />
-          <line x1="172" y1="45" x2="290" y2="45" stroke={forward && ph.feedFlow > 0 ? "#22c55e" : "#334155"} strokeWidth="6" />
-          <line x1="150" y1="67" x2="150" y2="112" stroke={!forward && ph.feedFlow > 0 ? "#ef4444" : "#334155"} strokeWidth="6" />
+          <line x1="172" y1="45" x2="290" y2="45" stroke={forward && ph.feedFlow > 0 ? "#22c55e" : "#cfd6de"} strokeWidth="6" />
+          <line x1="150" y1="67" x2="150" y2="112" stroke={!forward && ph.feedFlow > 0 ? "#ef4444" : "#cfd6de"} strokeWidth="6" />
           <circle cx="150" cy="45" r="22" fill="#1e293b" stroke={v.moving > 0 ? "#f59e0b" : forward ? "#22c55e" : "#ef4444"} strokeWidth="3" />
-          <text x="150" y="49" textAnchor="middle" fontSize="10" fill="#e2e8f0" fontWeight="700">
+          <text x="150" y="49" textAnchor="middle" fontSize="10" fill="#172536" fontWeight="700">
             FDV
           </text>
-          <text x="12" y="34" fontSize="10" fill="#cbd5e1">Entrée (chambreur)</text>
-          <text x="186" y="34" fontSize="10" fill="#cbd5e1">AVANT → refroid.</text>
-          <text x="158" y="104" fontSize="10" fill="#cbd5e1">DÉRIVATION → bac</text>
+          <text x="12" y="34" fontSize="10" fill="#41505f">Entrée (chambreur)</text>
+          <text x="186" y="34" fontSize="10" fill="#41505f">AVANT → refroid.</text>
+          <text x="158" y="104" fontSize="10" fill="#41505f">DÉRIVATION → bac</text>
         </svg>
-        <p className="text-xs leading-relaxed text-slate-300">
+        <p className="text-xs leading-relaxed text-ink/80">
           La sonde TT-303 en sortie de chambreur et le temps de chambrage calculé (volume chambreur / débit) sont comparés au profil requis. Si l&apos;une des conditions n&apos;est pas remplie, l&apos;actionneur (rappel par ressort, sécurité « manque d&apos;air ») place la vanne en DÉRIVATION : le lait retourne au bac de lancement pour être retraité et ne peut pas aller vers le refroidissement. Le retour en position AVANT nécessite 2 s de conditions conformes. Le passage AVANT manuel est verrouillé (interlock) si non conforme.
         </p>
       </Section>
@@ -199,12 +198,12 @@ function PumpPanel({ id }: { id: string }) {
     <Section title="Pompe — état et commande (simulée)">
       <KV k="État" v={p.running ? "EN MARCHE" : "ARRÊT"} tone={p.running ? "ok" : undefined} />
       <KV k="Mode" v={p.mode === "auto" ? "AUTOMATIQUE" : "MANUEL"} tone={p.mode === "manual" ? "warn" : undefined} />
-      <label className="mt-1 block text-xs text-slate-400">
-        Vitesse : <span className="font-mono text-slate-100">{p.speed} %</span>
-        <input type="range" min={60} max={130} step={5} value={p.speed} onChange={(e) => a.setPumpSpeed(id, Number(e.target.value))} className="mt-1 w-full accent-sky-500" />
+      <label className="mt-1 block text-xs text-ink/68">
+        Vitesse : <span className="font-mono text-ink">{p.speed} %</span>
+        <input type="range" min={60} max={130} step={5} value={p.speed} onChange={(e) => a.setPumpSpeed(id, Number(e.target.value))} className="mt-1 w-full accent-[#1c1f23]" />
       </label>
       {id === "P-301" && (
-        <p className={`text-[11px] ${holdingTimeFor(flow) >= reqHold ? "text-emerald-300" : "text-red-300"}`}>
+        <p className={`text-[11px] ${holdingTimeFor(flow) >= reqHold ? "text-[#1e7b34]" : "text-[#b42318]"}`}>
           Débit prévu {Math.round(flow)} L/h ⇒ temps de chambrage {holdingTimeFor(flow).toFixed(1)} s (requis {reqHold} s)
         </p>
       )}
@@ -239,8 +238,8 @@ function TankPanel({ id }: { id: string }) {
       <KV k="Vanne d'entrée" v={t.inletValve ? `${t.inletValve} · ${sim.valves[t.inletValve].open ? "ouverte" : "fermée"}` : "—"} />
       <KV k="Vanne de sortie" v={t.outletValve ? `${t.outletValve} · ${sim.valves[t.outletValve].open ? "ouverte" : "fermée"}` : "—"} />
       {b && (
-        <div className="mt-2 rounded border border-slate-800 bg-slate-900/60 p-2">
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Dossier du lot {b.id}</div>
+        <div className="mt-2 rounded border border-ink/10 bg-white/75 p-2">
+          <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-ink/68">Dossier du lot {b.id}</div>
           <KV k="Ferme" v={b.farm} />
           <KV k="Volume initial" v={`${b.volumeInitial} L`} />
           <KV k="Remplissage" v={b.filling} />
@@ -282,7 +281,7 @@ function StationPanel({ n }: { n: 1 | 2 }) {
   const tone = (l: string) => (l === "habituel" ? "ok" : l === "à surveiller" ? "warn" : "alarm");
   return (
     <Section title={n === 1 ? "Dépistage lait cru (avant procédé)" : "Vérification post-procédé"}>
-      <p className="mb-1.5 text-[11px] leading-snug text-slate-400">
+      <p className="mb-1.5 text-[11px] leading-snug text-ink/68">
         {n === 1
           ? "Distinct de la vérification de pasteurisation (FDV-301 / chambreur) et de la vérification post-procédé (station 2)."
           : "Distinct du dépistage lait cru (station 1) et de la vérification de pasteurisation (FDV-301). Ne remplace PAS l'analyse microbiologique de laboratoire."}
@@ -299,7 +298,7 @@ function StationPanel({ n }: { n: 1 | 2 }) {
           {n === 2 && b.lab2 && <KV k="Laboratoire" v={b.lab2} />}
         </>
       ) : (
-        <p className="text-xs text-slate-400">Aucune mesure pour {b.id}.</p>
+        <p className="text-xs text-ink/68">Aucune mesure pour {b.id}.</p>
       )}
       {hold && (
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -310,8 +309,8 @@ function StationPanel({ n }: { n: 1 | 2 }) {
             </>
         </div>
       )}
-      <div className="mt-2 rounded border border-slate-800 bg-slate-900/60 p-2 text-[11px] text-slate-300">
-        <div className="mb-0.5 font-semibold text-slate-400">Règle de démonstration (configurable, non validée)</div>
+      <div className="mt-2 rounded border border-ink/10 bg-white/75 p-2 text-[11px] text-ink/80">
+        <div className="mb-0.5 font-semibold text-ink/68">Règle de démonstration (configurable, non validée)</div>
         <div>pH habituel {R.ph.usual.join("–")} · à surveiller {R.ph.watch.join("–")}</div>
         <div>CE25 habituel {R.ec25.usual.join("–")} · à surveiller {R.ec25.watch.join("–")} mS/cm</div>
         <div>EC25 = EC / (1 + {R.alpha}·(T − 25))</div>
@@ -336,8 +335,8 @@ function PasteurPanel() {
       <KV k="T requise" v={`${sim.rules.requiredTemp} °C`} />
       <KV k="Temps de chambrage" v={`${fmt(ph.holdingTime, 1, "s")} (requis ${sim.rules.requiredHold} s)`} tone={ph.holdingTime >= sim.rules.requiredHold ? "ok" : "alarm"} />
       <KV k="Débit" v={`${Math.round(ph.feedFlow)} L/h`} />
-      <div className="my-1 rounded border border-slate-800 bg-slate-900/60 p-1.5">
-        <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Profil de température du lait</div>
+      <div className="my-1 rounded border border-ink/10 bg-white/75 p-1.5">
+        <div className="mb-0.5 text-[11px] font-bold uppercase tracking-wider text-ink/68">Profil de température du lait</div>
         <KV k="Entrée lait cru" v={fmt(b.raw.temp, 1, "°C")} />
         <KV k="→ Régénération (TT-306)" v={fmt(ph.regenOut, 1, "°C")} />
         <KV k="→ Chauffage / chambreur (TT-303)" v={fmt(ph.holdEndTemp, 1, "°C")} />
@@ -352,9 +351,9 @@ function PasteurPanel() {
       <KV k="Conformité" v={ph.compliant ? "CONFORME" : "NON CONFORME"} tone={ph.compliant ? "ok" : "alarm"} />
       <KV k="Volume pasteurisé" v={`${Math.round(rec.forwardVolume)} / ${b.volumeInitial} L`} />
       <KV k="Dérivations" v={rec.diversions} />
-      <label className="mt-1.5 block text-xs text-slate-400">
-        Consigne eau chaude : <span className="font-mono text-slate-100">{sim.rules.hwSetpoint} °C</span>
-        <input type="range" min={70} max={90} step={0.5} value={sim.rules.hwSetpoint} onChange={(e) => a.setRules({ hwSetpoint: Number(e.target.value) })} className="mt-1 w-full accent-orange-500" />
+      <label className="mt-1.5 block text-xs text-ink/68">
+        Consigne eau chaude : <span className="font-mono text-ink">{sim.rules.hwSetpoint} °C</span>
+        <input type="range" min={70} max={90} step={0.5} value={sim.rules.hwSetpoint} onChange={(e) => a.setRules({ hwSetpoint: Number(e.target.value) })} className="mt-1 w-full accent-[#5d636b]" />
       </label>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <Btn tone={a.ui.pheExploded ? "primary" : "default"} onClick={() => a.setUI({ pheExploded: !a.ui.pheExploded })}>
@@ -396,7 +395,7 @@ function ReleasePanel() {
   return (
     <Section title={`Exigences de libération — ${b.id}`}>
       {checks.map((c) => (
-        <div key={c.label} className={`flex items-center gap-1.5 text-xs ${c.ok ? "text-emerald-300" : "text-red-300"}`}>
+        <div key={c.label} className={`flex items-center gap-1.5 text-xs ${c.ok ? "text-[#1e7b34]" : "text-[#b42318]"}`}>
           <span>{c.ok ? "✔" : "✖"}</span>
           {c.label}
         </div>
@@ -430,18 +429,18 @@ function SensorRow({ id }: { id: string }) {
   if (!s) return null;
   const d = s.unit === "L/h" ? 0 : s.unit === "pH" || s.unit === "mS/cm" || s.unit === "V" ? 2 : 1;
   return (
-    <div className="rounded border border-slate-800 bg-slate-900/50 px-2 py-1">
+    <div className="rounded border border-ink/10 bg-cream/50 px-2 py-1">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-mono text-sky-200">{id}</span>
-        <span className={`font-mono ${s.inAlarm ? "text-red-300" : "text-slate-100"}`}>
+        <span className="font-mono text-[#1c1f23]">{id}</span>
+        <span className={`font-mono ${s.inAlarm ? "text-[#b42318]" : "text-ink"}`}>
           {s.value.toFixed(d)} {s.unit}
         </span>
       </div>
-      <div className="flex items-center justify-between text-[11px] text-slate-400">
+      <div className="flex items-center justify-between text-[11px] text-ink/68">
         <span className="truncate">{s.label}</span>
         <button
           type="button"
-          className="text-sky-300 hover:underline"
+          className="text-[#1c1f23] hover:underline"
           onClick={() => {
             setLo(s.alarmLow?.toString() ?? "");
             setHi(s.alarmHigh?.toString() ?? "");
@@ -451,11 +450,11 @@ function SensorRow({ id }: { id: string }) {
           Seuils {s.alarmLow ?? "—"} / {s.alarmHigh ?? "—"}
         </button>
       </div>
-      {s.inAlarm && <div className="text-[11px] font-semibold text-red-300">ALARME seuil</div>}
+      {s.inAlarm && <div className="text-[11px] font-semibold text-[#b42318]">ALARME seuil</div>}
       {edit && (
         <div className="mt-1 flex items-center gap-1 text-[11px]">
-          <input aria-label={`Seuil bas ${id}`} value={lo} onChange={(e) => setLo(e.target.value)} placeholder="bas" className="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-0.5" />
-          <input aria-label={`Seuil haut ${id}`} value={hi} onChange={(e) => setHi(e.target.value)} placeholder="haut" className="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-0.5" />
+          <input aria-label={`Seuil bas ${id}`} value={lo} onChange={(e) => setLo(e.target.value)} placeholder="bas" className="w-16 rounded border border-ink/15 bg-white px-1 py-0.5" />
+          <input aria-label={`Seuil haut ${id}`} value={hi} onChange={(e) => setHi(e.target.value)} placeholder="haut" className="w-16 rounded border border-ink/15 bg-white px-1 py-0.5" />
           <Btn
             className="px-1.5 py-0.5"
             onClick={() => {
@@ -472,53 +471,3 @@ function SensorRow({ id }: { id: string }) {
   );
 }
 
-function Overview({ sim }: { sim: SimState }) {
-  const a = useSim();
-  return (
-    <aside className="flex w-[22rem] shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-slate-950/95">
-      <Section title="Inspection">
-        <p className="text-xs leading-relaxed text-slate-300">
-          Cliquez sur un équipement de la scène 3D (vanne, pompe, cuve, capteur, échangeur, station…) pour afficher sa fiche, son état, ses connexions et ses commandes simulées.
-        </p>
-        <p className="mt-1 text-[11px] text-slate-500">Souris : clic gauche = rotation, clic droit = déplacement, molette = zoom. Échap = vue complète.</p>
-      </Section>
-      <Section title="Équipements clés">
-        <div className="flex flex-col gap-1">
-          {["TRK-101", "TK-101", "CIP-901", "E-301", "HT-301", "FDV-301", "CP-301", "TK-401", "T-501", "T-502", "T-503", "ST-601", "REL-701"].map((id) => (
-            <button key={id} type="button" onClick={() => a.focusObject(id)} className="flex items-center justify-between rounded px-1.5 py-1 text-left text-xs hover:bg-slate-800">
-              <span>
-                <span className="font-mono text-sky-300">{id}</span> <span className="text-slate-300">{CATALOG[id].name}</span>
-              </span>
-              <ArrowRight className="h-3 w-3 text-slate-500" />
-            </button>
-          ))}
-        </div>
-      </Section>
-      <Section title="Légende des flux">
-        {[
-          ["#f7f5ee", "Lait cru"],
-          ["#ff8a2a", "Lait chaud (chauffage, chambreur)"],
-          ["#ffc266", "Lait pasteurisé côté régénération"],
-          ["#9fdcff", "Lait pasteurisé refroidi"],
-          ["#2f7bff", "Eau glacée"],
-          ["#ff4d1a", "Eau chaude (fluide chauffant)"],
-          ["#d9dee4", "Vapeur"],
-          ["#ff2d2d", "Lait rejeté / dérivé"],
-        ].map(([c, l]) => (
-          <div key={l} className="flex items-center gap-2 text-xs text-slate-300">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
-            {l}
-          </div>
-        ))}
-        <div className="mt-1 flex items-center gap-2 text-xs text-slate-300">
-          <span className="h-2 w-4 rounded bg-emerald-500" /> Bague verte : conduite active
-          <span className="ml-2 h-2 w-4 rounded bg-slate-500" /> grise : inactive
-        </div>
-      </Section>
-      <div className="px-3 py-2">
-        <SimulatedNote />
-        <p className="mt-1 text-[10px] text-slate-500">Scénario : {sim.scenarioId}</p>
-      </div>
-    </aside>
-  );
-}

@@ -4,6 +4,7 @@
    et ne sont modifiés que dans la boucle de rendu (useFrame) ou des effets, jamais pendant le rendu React. */
 
 import { useFrame } from "@react-three/fiber";
+import { translateCanvas } from "@/lib/i18n/core";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { CIP_PHASES, cipProgress, finalStatus, releaseChecks } from "../../_lib/engine";
@@ -30,7 +31,7 @@ function useLiveScreen(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   useFrame(({ clock: c }) => {
     if (c.elapsedTime - last.current < 0.25) return;
     last.current = c.elapsedTime;
-    const ctx = (tex.image as HTMLCanvasElement).getContext("2d")!;
+    const ctx = translateCanvas((tex.image as HTMLCanvasElement).getContext("2d")!);
     draw(ctx, useSim.getState().sim, w, h);
     tex.needsUpdate = true;
   });
@@ -945,14 +946,15 @@ export function Gate() {
 }
 
 // ───────────── Bâtiment / sol ─────────────
+// Zones in neutral grey; only the active zone is highlighted, in green (running).
 export const ZONES: { stages: number[]; cip?: boolean; x0: number; x1: number; label: string; color: string }[] = [
-  { stages: [0, 1], x0: -60, x1: -30.5, label: "1-2 · RÉCEPTION", color: "#3b82f6" },
-  { stages: [], cip: true, x0: -30.5, x1: -21.5, label: "NEP · NETTOYAGE", color: "#b26bff" },
-  { stages: [2], x0: -21.5, x1: 5.5, label: "3 · PASTEURISATION", color: "#f97316" },
-  { stages: [3], x0: 5.5, x1: 15.5, label: "4 · REFROIDISSEMENT", color: "#38bdf8" },
-  { stages: [4], x0: 15.5, x1: 34.5, label: "5 · STOCKAGE", color: "#a78bfa" },
-  { stages: [5], x0: 34.5, x1: 41.5, label: "6 · MILKSCAN AI", color: "#06b6d4" },
-  { stages: [6], x0: 41.5, x1: 52, label: "7 · LIBÉRATION", color: "#22c55e" },
+  { stages: [0, 1], x0: -60, x1: -30.5, label: "1-2 · RÉCEPTION", color: "#1e7b34" },
+  { stages: [], cip: true, x0: -30.5, x1: -21.5, label: "NEP · NETTOYAGE", color: "#1e7b34" },
+  { stages: [2], x0: -21.5, x1: 5.5, label: "3 · PASTEURISATION", color: "#1e7b34" },
+  { stages: [3], x0: 5.5, x1: 15.5, label: "4 · REFROIDISSEMENT", color: "#1e7b34" },
+  { stages: [4], x0: 15.5, x1: 34.5, label: "5 · STOCKAGE", color: "#1e7b34" },
+  { stages: [5], x0: 34.5, x1: 41.5, label: "6 · MILKSCAN AI", color: "#1e7b34" },
+  { stages: [6], x0: 41.5, x1: 52, label: "7 · LIBÉRATION", color: "#1e7b34" },
 ];
 
 export function Building() {
@@ -994,7 +996,7 @@ export function Building() {
           </group>
         );
       })}
-      <FloorText text="QUAI D'EXPÉDITION" position={[49, 0.02, 7.5]} size={[6, 0.9]} color="#86efac" />
+      <FloorText text="QUAI D'EXPÉDITION" position={[49, 0.02, 7.5]} size={[6, 0.9]} color="#cbd5e1" />
       {/* mur arrière + poteaux */}
       <mesh position={[-6, 3.5, -14.6]} receiveShadow castShadow>
         <boxGeometry args={[124, 7, 0.3]} />

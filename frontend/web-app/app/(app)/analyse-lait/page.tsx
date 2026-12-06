@@ -1,5 +1,5 @@
-import { PagePlaceholder } from "@/components/PagePlaceholder";
+import { MilkAnalysis } from "./_components/MilkAnalysis";
 
 export default function Page() {
-  return <PagePlaceholder />;
+  return <MilkAnalysis />;
 }

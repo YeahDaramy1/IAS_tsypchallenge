@@ -5,7 +5,12 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Pool } from 'pg';
-import type { TwinEvent, TwinHistoryPoint, TwinSnapshot } from './twin.types';
+import type {
+  TwinArchiveEntry,
+  TwinEvent,
+  TwinHistoryPoint,
+  TwinSnapshot,
+} from './twin.types';
 
 /** Même base que le service postgres du docker-compose du projet (port hôte 5433). */
 export const DEFAULT_DATABASE_URL =
@@ -77,6 +82,28 @@ CREATE TABLE IF NOT EXISTS twin.batches (
   stages         jsonb,
   PRIMARY KEY (session_id, batch_id)
 );
+-- Archive des lots des scénarios terminés : sans clé étrangère, elle survit à l'effacement des données de session.
+CREATE TABLE IF NOT EXISTS twin.archive (
+  session_id    text NOT NULL,
+  batch_id      text NOT NULL,
+  archived_at   timestamptz NOT NULL DEFAULT now(),
+  scenario_id   integer,
+  scenario_name text,
+  batch         jsonb NOT NULL,
+  events        jsonb NOT NULL DEFAULT '[]'::jsonb,
+  PRIMARY KEY (session_id, batch_id)
+);
+CREATE INDEX IF NOT EXISTS archive_time ON twin.archive (archived_at DESC);
+-- Reprise des scénarios déjà terminés avant la création de l'archive
+INSERT INTO twin.archive (session_id, batch_id, archived_at, scenario_id, scenario_name, batch, events)
+SELECT b.session_id, b.batch_id, s.last_seen, s.scenario_id, s.scenario_name,
+       jsonb_build_object('id', b.batch_id, 'farm', b.farm, 'volume', b.volume, 'milkscan', b.milkscan, 'pasteurization', b.pasteurization,
+         'diversions', b.diversions, 'tankId', b.tank_id, 'verification', b.verification, 'release', b.release, 'stages', b.stages),
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', e.event_id, 't', e.sim_time, 'clock', e.clock, 'level', e.level, 'text', e.text, 'equipmentId', e.equipment_id) ORDER BY e.event_id)
+          FROM twin.events e WHERE e.session_id = b.session_id), '[]'::jsonb)
+FROM twin.batches b JOIN twin.sessions s ON s.id = b.session_id
+WHERE s.last_state = 'TERMINÉ' AND b.release <> 'À VENIR'
+ON CONFLICT DO NOTHING;
 `;
 
 export interface StorageInfo {
@@ -273,6 +300,41 @@ export class TwinRepository implements OnModuleInit, OnModuleDestroy {
         }
       })
       .catch((e) => this.fail(e));
+  }
+
+  /** Archive les lots d'un scénario terminé (une seule fois par lot), après les écritures déjà en file. */
+  archive(s: TwinSnapshot) {
+    if (!this.ready || !this.pool) return;
+    const pool = this.pool;
+    const lots = (s.batches ?? []).filter((b) => b.release !== 'À VENIR');
+    this.chain = this.chain
+      .then(async () => {
+        for (const b of lots) {
+          await pool.query(
+            `INSERT INTO twin.archive (session_id, batch_id, scenario_id, scenario_name, batch, events)
+             VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT jsonb_agg(jsonb_build_object('id', e.event_id, 't', e.sim_time, 'clock', e.clock, 'level', e.level, 'text', e.text, 'equipmentId', e.equipment_id) ORDER BY e.event_id)
+          FROM twin.events e WHERE e.session_id = $1), '[]'::jsonb))
+             ON CONFLICT DO NOTHING`,
+            [
+              s.sessionId,
+              b.id,
+              s.scenario?.id ?? null,
+              s.scenario?.name ?? null,
+              JSON.stringify(b),
+            ],
+          );
+        }
+      })
+      .catch((e) => this.fail(e));
+  }
+
+  archived(limit = 50) {
+    return this.q<TwinArchiveEntry>(
+      `SELECT session_id AS "sessionId", batch_id AS "batchId", archived_at AS "archivedAt", scenario_id AS "scenarioId",
+              scenario_name AS "scenarioName", batch, events
+       FROM twin.archive ORDER BY archived_at DESC, batch_id LIMIT $1`,
+      [limit],
+    );
   }
 
   /** Attend la fin des écritures en cours (tests). */

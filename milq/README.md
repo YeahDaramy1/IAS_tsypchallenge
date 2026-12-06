@@ -40,6 +40,31 @@ Le modèle de langage ne fait que **comprendre et formuler**. Les faits viennent
 
 ---
 
+## Bulle de l'assistant dans le tableau de bord (application web)
+
+L'application web (`frontend/web-app`) affiche une **bulle** en bas à droite de toutes les pages du tableau de bord,
+pour les utilisateurs connectés. Elle ouvre le même assistant que `chatbot.py` et l'interface Streamlit.
+
+```
+bulle (navigateur) → POST /api/chat (Next.js, session obligatoire) → POST /chat (milq/api.py) → chatbot.repondre → Ollama + outils
+```
+
+- `milq/api.py` expose `POST /chat` : `{ "message": "..." }` → `{ "reponse": "...", "outils": ["etat_usine", ...] }`.
+  Sans état, 1 000 caractères au plus, 2 questions simultanées au plus (429 au-delà), 503 si Ollama est arrêté.
+  L'API démarre même sans Ollama : le chatbot n'est importé qu'à la première question.
+- Côté web, `MILQ_API_URL` (serveur uniquement, `frontend/web-app/.env.local`) donne l'adresse de l'API MilQ
+  (défaut `http://127.0.0.1:8100`) et `MILQ_API_KEY` la clé éventuelle. MilQ utilise le port **8100** (et Grafana le **3300**) pour ne pas entrer en conflit avec
+  le service IA de la plateforme (8000) et l'application web (3000). `chatbot.py` et `notifications.py` lisent la même variable.
+- L'assistant lit aussi le **jumeau numérique 3D** du tableau de bord (outil `etat_jumeau`) : dernier état publié
+  par l'API de la plateforme (`GET /api/v1/twin/state` et `/events`, adresse `MILQ_JUMEAU_URL`, défaut
+  `http://127.0.0.1:3001`). Une question générale (« quelle machine a un problème ? ») lit les deux sources et la
+  réponse les sépare (« Usine MilQ : … » / « Jumeau 3D : … ») ; une question sur le jumeau, un équipement à tiret
+  (E-301, FDV-301…) ou un lot LOT-xxx ne lit que le jumeau. Sans données depuis 90 s, le jumeau est signalé périmé
+  (page du jumeau 3D fermée).
+- La bulle utilise `POST /chat/flux` (réponse au fil de l'eau, NDJSON) ; `POST /chat` reste disponible (réponse unique).
+- Comme le reste de l'API MilQ, la route n'a pas d'authentification : elle ne doit pas être exposée au réseau.
+  Seul le relais Next.js, qui exige la session de la plateforme, doit pouvoir l'atteindre.
+
 ## Points clés
 
 - **Fiabilité** : chaque réponse s'appuie sur une lecture de l'usine. L'interface indique les données consultées.
@@ -186,6 +211,29 @@ git clone --depth 1 https://github.com/waico/SKAB.git data/SKAB   # optionnel : 
 .\arreter.ps1       # arrête tout (l'historique est conservé)
 ```
 
+**Lancement** (macOS / Linux), depuis `milq/`, chaque commande dans son propre terminal :
+
+```bash
+docker compose up -d                                   # InfluxDB (8086), Grafana (3300), Qdrant (6433)
+```
+
+```bash
+.venv/bin/python serveur_laiterie.py                   # usine virtuelle OPC UA (port 4840)
+```
+
+```bash
+.venv/bin/uvicorn api:app --host 127.0.0.1 --port 8100 # API MilQ, utilisée par la bulle du tableau de bord
+```
+
+```bash
+.venv/bin/streamlit run app.py                         # optionnel : interface du chatbot (8501)
+```
+
+Arrêt : `Ctrl+C` dans chaque terminal, puis `docker compose stop`. Ollama doit tourner (application Ollama ou
+`ollama serve`) avec `qwen3:8b` et `qwen3-embedding:0.6b` ; lancer `.venv/bin/python rag.py` une fois (et après chaque
+modification de `documents/`) pour indexer les procédures. Si le modèle manque, la bulle l'indique avec la commande
+`ollama pull` à lancer.
+
 **Démonstration** et **étude** :
 
 ```bash
@@ -199,11 +247,16 @@ python -m unittest discover -s tests -v   # tests du module d'exposition des lot
 | Service | Adresse |
 |---|---|
 | Interface du chatbot | http://localhost:8501 |
-| Tableau de bord Grafana | http://localhost:3000 (consultation libre ; administration : `admin` / `laiterie123`) |
-| Documentation de l'API | http://127.0.0.1:8000/docs |
+| Tableau de bord Grafana | http://localhost:3300 (connexion obligatoire ; identifiants dans `.env`, voir ci-dessous) |
+| Documentation de l'API | http://127.0.0.1:8100/docs (désactivée si `MILQ_API_KEY` est définie) |
 | Base vectorielle Qdrant | http://127.0.0.1:6433/dashboard |
 
-> Les identifiants fournis dans `docker-compose.yml` sont destinés au développement uniquement.
+> **Sécurité.** Tout est lié à `127.0.0.1` par défaut (InfluxDB, Grafana, Qdrant, API, serveur OPC UA). Le serveur OPC UA
+> accepte des connexions anonymes et des écritures : `OPCUA_HOST=0.0.0.0` ne doit servir que sur un réseau isolé.
+> `MILQ_API_KEY` (clé, en-tête `X-API-Key`) fait exiger une clé à l'API ; le web, le chatbot et les notifications la lisent
+> dans la même variable. Les mots de passe InfluxDB / Grafana viennent de `milq/.env` (`INFLUX_PASSWORD`, `INFLUX_TOKEN`,
+> `GRAFANA_PASSWORD`) ; les valeurs de repli du `docker-compose.yml` sont réservées au développement. La consultation
+> anonyme de Grafana est désactivée (`GRAFANA_ANONYMOUS=true` la rétablit).
 
 ---
 

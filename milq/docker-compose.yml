@@ -6,15 +6,15 @@ services:
     image: influxdb:2
     container_name: laiterie-influxdb
     ports:
-      - "8086:8086"
+      - "127.0.0.1:8086:8086"
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
       DOCKER_INFLUXDB_INIT_USERNAME: admin
-      DOCKER_INFLUXDB_INIT_PASSWORD: laiterie123
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:-laiterie123}
       DOCKER_INFLUXDB_INIT_ORG: laiterie
       DOCKER_INFLUXDB_INIT_BUCKET: mesures
       DOCKER_INFLUXDB_INIT_RETENTION: 7d
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: laiterie-token-dev
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:-laiterie-token-dev}
     volumes:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
@@ -23,12 +23,13 @@ services:
     image: grafana/grafana:13.3.1
     container_name: laiterie-grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3300:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: laiterie123
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-laiterie123}
+      GF_AUTH_ANONYMOUS_ENABLED: "${GRAFANA_ANONYMOUS:-false}"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      INFLUX_TOKEN: ${INFLUX_TOKEN:-laiterie-token-dev}   # lu par la source de données provisionnée ($__env{INFLUX_TOKEN})
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/laiterie.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning
@@ -41,7 +42,7 @@ services:
     image: qdrant/qdrant:latest
     container_name: laiterie-qdrant
     ports:
-      - "6433:6333"
+      - "127.0.0.1:6433:6333"
     volumes:
       - qdrant-data:/qdrant/storage
 

@@ -3,7 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
+  /* Light industrial palette, white panels, deep dairy-navy ink, milk-carton blue accent */
+  --background: #f8fafc;
   --foreground: #0f172a;
 }
 
@@ -12,11 +13,25 @@
   --foreground: #f8fafc;
 }
 
+@theme {
+  /* Light industrial palette (UI/UX Pro Max: Swiss minimal, light) */
+  --color-milk: #f8fafc;      /* page */
+  --color-cream: #f1f5f9;     /* quiet surfaces, hover */
+  --color-ink: #0f172a;       /* text */
+  --color-dairy: #0369a1;     /* single accent: links, primary actions */
+  --color-dairy-deep: #075985;
+  --color-steel: #64748b;     /* secondary text, stainless steel */
+  --color-line: #e2e8f0;      /* hairlines */
+  --color-ok: #059669;        /* status: within limits */
+  --color-warn: #b45309;      /* status: to check */
+  --color-alarm: #dc2626;     /* status: out of limits */
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plex-sans), var(--font-plex-arabic);
+  --font-mono: var(--font-plex-mono), var(--font-plex-arabic);
 }
 
 html {
@@ -30,7 +45,7 @@ html {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-plex-sans), var(--font-plex-arabic), Arial, Helvetica, sans-serif;
 }
 
 /* ───────── Landing page (/) ───────── */
@@ -177,21 +192,21 @@ html.landing-snap body {
 @keyframes landing-title-in {
   0% {
     opacity: 0;
-    color: #8d8d93;
+    color: #9aa3ad;
     transform: translateY(10px);
   }
   40% {
     opacity: 1;
-    color: #8d8d93;
+    color: #9aa3ad;
     transform: none;
   }
   100% {
     opacity: 1;
-    color: #ffffff;
+    color: #172536;
   }
 }
 .landing-horizon {
-  background: radial-gradient(70% 100% at 50% 100%, rgba(40, 60, 255, 0.55), rgba(24, 34, 160, 0.18) 45%, transparent 75%);
+  background: radial-gradient(70% 100% at 50% 100%, rgba(47, 95, 179, 0.22), rgba(47, 95, 179, 0.07) 45%, transparent 75%);
   filter: blur(8px);
 }
 .landing-caret {
@@ -310,14 +325,14 @@ html.landing-snap body {
   position: absolute;
   inset: -1px -1px auto;
   height: 1px;
-  background: #2b3bff;
+  background: #2f5fb3;
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
   z-index: 1;
 }
 .app-panel:hover {
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(23, 37, 54, 0.2);
 }
 .app-panel:hover::before {
   transform: scaleX(1);
@@ -345,12 +360,12 @@ html.landing-snap body {
 }
 @keyframes app-flash {
   from {
-    background-color: rgba(43, 59, 255, 0.22);
+    background-color: rgba(47, 95, 179, 0.14);
   }
 }
 /* Skeleton shimmer for upcoming modules. */
 .app-shimmer {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.1) 40%, rgba(255, 255, 255, 0.04) 80%);
+  background: linear-gradient(90deg, rgba(23, 37, 54, 0.04) 0%, rgba(23, 37, 54, 0.09) 40%, rgba(23, 37, 54, 0.04) 80%);
   background-size: 200% 100%;
   animation: app-shimmer 2.4s ease-in-out infinite;
 }
@@ -385,7 +400,7 @@ html.landing-snap body {
 }
 /* Animated scan line across hero banners. */
 .app-scan {
-  background: linear-gradient(90deg, transparent, rgba(127, 140, 255, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, rgba(47, 95, 179, 0.45), transparent);
   animation: app-scan 5.5s ease-in-out infinite;
 }
 @keyframes app-scan {
@@ -416,4 +431,36 @@ html.landing-snap body {
     transform: none;
     transition: none;
   }
+}
+
+/* Chat bubble: the particle ball drifts gently over the page. */
+.chat-float {
+  animation: chat-float 8s ease-in-out infinite;
+}
+@keyframes chat-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(4px, -7px, 0); }
+  50% { transform: translate3d(0, -11px, 0); }
+  75% { transform: translate3d(-4px, -6px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-float {
+    animation: none;
+  }
+}
+
+/* Milk motifs: drifting wave surface and the surface of milk in tank glyphs. */
+.milk-wave { animation: milk-wave 14s linear infinite; }
+.milk-wave-slow { animation: milk-wave 22s linear infinite reverse; }
+@keyframes milk-wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.milk-tank-surface { animation: milk-tank-surface 3.2s ease-in-out infinite; }
+@keyframes milk-tank-surface { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .milk-wave, .milk-wave-slow, .milk-tank-surface { animation: none; }
+}
+
+/* Derja (écriture arabe) : pas d'espacement de lettres ni de majuscules, qui cassent la liaison des lettres arabes */
+:lang(ar-TN) * {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
 }

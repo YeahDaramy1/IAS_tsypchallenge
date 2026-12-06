@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { Esp32HttpWatcher, hasPowerOn } from './esp32-http.watcher';
 import { relationOf, assetOf } from './assets';
 import { DeviceRegistry } from './devices';
 import { IngestService, startEventIdFor } from './ingest.service';
@@ -312,6 +314,73 @@ describe('Platform ingestion and services (stockage mémoire)', () => {
     const r = await manual.reminders();
     expect(r.find((x) => x.kind === 'filter_change')?.state).toBe('overdue');
     expect(r.find((x) => x.kind === 'reel_change')?.state).toBe('ok');
+  });
+
+  it('ESP32 power on: only the very first one starts scenario 6 (heat-exchanger anomaly) in the twin', async () => {
+    const sent: { scenarioId: number }[] = [];
+    svc.scenarios$.subscribe((c) => sent.push(c));
+    const first = await svc.powerOn(dev('esp-a', 'key-esp-a'));
+    expect(first.triggered).toBe(true);
+    expect(first.command?.scenarioId).toBe(6);
+    // a twin is connected (simConnected in beforeEach): sent at once, nothing left waiting
+    expect(svc.takePendingScenario()).toBeNull();
+    const again = await svc.powerOn(dev('esp-a', 'key-esp-a'));
+    const other = await svc.powerOn(dev('esp-b', 'key-esp-b'));
+    expect(again.triggered).toBe(false);
+    expect(other.triggered).toBe(false);
+    expect(again.firedAt).toBe(first.firedAt);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('ESP32 power on with no 3D twin open: the command waits and goes to the first page that connects', async () => {
+    svc.simDisconnected();
+    const sent: unknown[] = [];
+    svc.scenarios$.subscribe((c) => sent.push(c));
+    const first = await svc.powerOn(dev('esp-a', 'key-esp-a'));
+    expect(first.triggered).toBe(true);
+    expect(sent).toHaveLength(0);
+    expect(svc.takePendingScenario()?.scenarioId).toBe(6);
+    expect(svc.takePendingScenario()).toBeNull(); // handed over once only
+  });
+
+  it('ESP32 over HTTP: {"msg":"power on"} in the board JSON starts scenario 6 once', async () => {
+    const board = {
+      ph: 5.86,
+      temp: 17.69,
+      con: 4.51,
+      liq: 'Lait normal',
+      milk: true,
+      why: 'pH5.86 4.51mS',
+      phok: true,
+      tok: true,
+      ecok: true,
+      n: 22,
+      age: 592,
+      msg: 'power on',
+    };
+    expect(hasPowerOn(board)).toBe(true);
+    expect(hasPowerOn({ ...board, msg: '' })).toBe(false);
+    const server = createServer((_, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(board));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const { port } = server.address() as { port: number };
+    process.env.ESP32_DATA_URL = `http://127.0.0.1:${port}/data`;
+    process.env.ESP32_HTTP_DEVICE = 'esp-a';
+    process.env.ESP32_POLL_MS = '50';
+    const sent: { scenarioId: number }[] = [];
+    svc.scenarios$.subscribe((c) => sent.push(c));
+    const watcher = new Esp32HttpWatcher(svc, reg);
+    watcher.onModuleInit();
+    await new Promise((r) => setTimeout(r, 400)); // several polls, still one start
+    watcher.onModuleDestroy();
+    server.close();
+    delete process.env.ESP32_DATA_URL;
+    delete process.env.ESP32_HTTP_DEVICE;
+    delete process.env.ESP32_POLL_MS;
+    expect(sent).toHaveLength(1);
+    expect(sent[0].scenarioId).toBe(6);
   });
 
   it('asset registry maps sub-equipment and topology', () => {

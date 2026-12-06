@@ -260,6 +260,9 @@ export function Probe({ id, position, up = true, tag = false }: { id: string; po
 }
 
 // ───────────── Cuve verticale ─────────────
+/** Storage tank holding an affected batch (milk exposed to the E-301 anomaly, or rejected batch). */
+const AFFECTED_TANK_MAT = new THREE.MeshStandardMaterial({ color: "#c62828", emissive: "#7f1d1d", emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.45 });
+
 export function Tank({
   id,
   position,
@@ -288,6 +291,13 @@ export function Tank({
   const temp = useSim((s) => s.sim.tanks[id]?.temp ?? 0);
   const kind = useSim((s) => s.sim.tanks[id]?.kind);
   const release = useSim((s) => s.sim.batches.find((b) => b.id === s.sim.tanks[id]?.batchId)?.release ?? null);
+  // Cuve de stockage contenant un lot affecté (lait exposé à l'anomalie E-301, ou lot rejeté) : cuve en rouge
+  const affected = useSim((s) => {
+    const tk = s.sim.tanks[id];
+    if (!tk?.batchId || tk.kind !== "storage") return false;
+    const b = s.sim.batches.find((x) => x.id === tk.batchId);
+    return !!b && (b.release === "REJETÉ" || b.pasteurization.exposedVolume > 0);
+  });
   const xray = useSim((s) => s.ui.xray);
   const milk = useRef<THREE.Mesh>(null);
   const gaugeMilk = useRef<THREE.Mesh>(null);
@@ -310,9 +320,9 @@ export function Tank({
     }
     if (rotor.current && frac > 0.05 && !isPaused()) rotor.current.rotation.y += dt * 1.5;
   });
-  const shellMat = xray ? M.steelXray : insulated ? M.insulation : M.steel;
+  const shellMat = xray ? M.steelXray : affected ? AFFECTED_TANK_MAT : insulated ? M.insulation : M.steel;
   const legs = useMemo(() => [0, 1, 2, 3].map((k) => [Math.cos(k * (Math.PI / 2) + Math.PI / 4) * radius * 0.82, Math.sin(k * (Math.PI / 2) + Math.PI / 4) * radius * 0.82]), [radius]);
-  const tone = kind === "quarantine" && batch ? "alarm" : release === "LIBÉRÉ" ? "ok" : release === "REJETÉ" ? "alarm" : batch ? "info" : "default";
+  const tone = (kind === "quarantine" && batch) || affected ? "alarm" : release === "LIBÉRÉ" ? "ok" : batch ? "info" : "default";
   return (
     <Selectable id={id} position={position}>
       {legs.map(([x, z], i) => (
@@ -403,8 +413,9 @@ export function Tank({
         <cylinderGeometry args={[0.04, 0.04, 0.25, 10]} />
       </mesh>
       <Tag position={[0, y0 + height + radius * 0.5 + 0.6, 0]} tone={tone}>
-        <b>{id}</b> {batch ?? "vide"} · {vol.toLocaleString("fr-FR")} L · {temp.toFixed(1)} °C
-        {release && kind === "storage" ? ` · ${release}` : ""}
+        <b>{id}</b> {batch ?? <span>vide</span>} · {vol.toLocaleString("fr-FR")} L · {temp.toFixed(1)} °C
+        {release && kind === "storage" ? <> · <span>{release}</span></> : null}
+        {affected ? <> · <span>LOT AFFECTÉ</span></> : null}
       </Tag>
     </Selectable>
   );
@@ -435,6 +446,23 @@ function Nozzle({ port }: { port: HXPort }) {
   );
 }
 
+/** Red material for equipment in alarm. */
+const ALARM_MAT = new THREE.MeshStandardMaterial({ color: "#c62828", emissive: "#b42318", emissiveIntensity: 0.45, roughness: 0.55, metalness: 0.2 });
+
+/** Pulsing red box around equipment in alarm, visible from the full-plant view. */
+function AlarmHalo({ w, h, d, y }: { w: number; h: number; d: number; y: number }) {
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    if (mat.current) mat.current.opacity = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 4));
+  });
+  return (
+    <mesh position={[0, y, 0]} raycast={() => null}>
+      <boxGeometry args={[w, h, d]} />
+      <meshBasicMaterial ref={mat} color="#e53935" transparent opacity={0.2} depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
 export function PlateHX({
   id,
   position,
@@ -460,6 +488,9 @@ export function PlateHX({
 }) {
   const exploded = useSim((s) => s.ui.pheExploded && (s.ui.selectedId === id || labelKeys.includes(s.ui.focus.key)));
   const showSections = useSim((s) => s.ui.selectedId === id || labelKeys.includes(s.ui.focus.key));
+  // Anomalie de l'échangeur (scénario 6) : l'appareil passe au rouge
+  const alarm = useSim((s) => id === "E-301" && s.sim.exchanger === "active");
+  const frame = alarm ? ALARM_MAT : frameMat;
   const plates = useRef<THREE.InstancedMesh>(null);
   const channels = useRef<THREE.InstancedMesh>(null);
   const layout = useMemo(() => {
@@ -496,8 +527,18 @@ export function PlateHX({
     }
   }, [layout, sections, yc]);
   const plateMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: "#d7dce2", metalness: 0.85, roughness: 0.25, transparent: true, opacity: exploded ? 0.22 : 1, depthWrite: !exploded }),
-    [exploded],
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: alarm ? "#d23b30" : "#d7dce2",
+        emissive: alarm ? "#b42318" : "#000000",
+        emissiveIntensity: alarm ? 0.55 : 0,
+        metalness: alarm ? 0.3 : 0.85,
+        roughness: alarm ? 0.5 : 0.25,
+        transparent: true,
+        opacity: exploded ? 0.22 : 1,
+        depthWrite: !exploded,
+      }),
+    [exploded, alarm],
   );
   const chanMat = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, opacity: exploded ? 0.9 : 0.0, toneMapped: false, depthWrite: false }), [exploded]);
   const end = column ? half + 1.3 : half;
@@ -506,17 +547,17 @@ export function PlateHX({
   return (
     <Selectable id={id} position={position}>
       {/* plaque de tête (fixe) */}
-      <mesh position={[-half, H / 2, 0]} material={frameMat} castShadow receiveShadow>
+      <mesh position={[-half, H / 2, 0]} material={frame} castShadow receiveShadow>
         <boxGeometry args={[0.3, H, 1.45]} />
       </mesh>
       {/* plaque de serrage (mobile) */}
-      <mesh position={[half, H / 2 + 0.05, 0]} material={frameMat} castShadow>
+      <mesh position={[half, H / 2 + 0.05, 0]} material={frame} castShadow>
         <boxGeometry args={[0.24, H - 0.2, 1.35]} />
       </mesh>
       {/* cadres de connexion intermédiaires */}
       {frames.map((x) => (
         <group key={x}>
-          <mesh position={[x, yc, 0]} material={frameMat} castShadow>
+          <mesh position={[x, yc, 0]} material={frame} castShadow>
             <boxGeometry args={[0.3, plateHeight + 0.3, 1.4]} />
           </mesh>
           <mesh position={[x, top + 0.04, 0]} material={M.steelDark}>
@@ -525,7 +566,7 @@ export function PlateHX({
         </group>
       ))}
       {column && (
-        <mesh position={[end, (top + 0.3) / 2, 0]} material={frameMat} castShadow>
+        <mesh position={[end, (top + 0.3) / 2, 0]} material={frame} castShadow>
           <boxGeometry args={[0.22, top + 0.3, 0.32]} />
         </mesh>
       )}
@@ -585,6 +626,7 @@ export function PlateHX({
             {sct.label}
           </Tag>
         ))}
+      {alarm && <AlarmHalo w={2 * end + 0.8} h={H + 0.6} d={2.1} y={H / 2} />}
     </Selectable>
   );
 }

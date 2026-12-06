@@ -40,6 +40,8 @@ export const iconNames = [
   "manuel",
   "simule",
   "algorithme",
+  "chat",
+  "send",
 ] as const;
 
 export type IconName = (typeof iconNames)[number];
@@ -246,6 +248,19 @@ const shapes: Record<IconName, ReactNode> = {
     </>
   ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
+  chat: (
+    <>
+      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.2 3.6a.4.4 0 0 1-.65-.3V16h-.15A1.5 1.5 0 0 1 4 14.5Z" />
+      <path d="M8.5 9.25h7" />
+      <path d="M8.5 12.25h4.5" />
+    </>
+  ),
+  send: (
+    <>
+      <path d="m4 12 16-8-5.5 16-3-6.5Z" />
+      <path d="m11.5 13.5 3-4" />
+    </>
+  ),
   panelLeftClose: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />

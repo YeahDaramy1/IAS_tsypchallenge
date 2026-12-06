@@ -24,7 +24,7 @@ import type { TwinPayload } from './twin.types';
 /**
  * API du jumeau numérique :
  *  - POST /api/v1/twin/telemetry  ← envoi par le jumeau 3D (état complet + nouveaux événements)
- *  - GET  /api/v1/twin/state | storage | history | events | sessions | batches | sensors/:id[/history] | export.csv
+ *  - GET  /api/v1/twin/state | storage | history | events | sessions | batches | archive | sensors/:id[/history] | export.csv
  *  - GET  /api/v1/twin/stream     → flux temps réel (Server-Sent Events) pour le tableau de bord
  */
 @Controller('api/v1/twin')
@@ -93,6 +93,14 @@ export class TwinController {
     @Query('session') session?: string,
   ) {
     return this.twin.batches(limit, session);
+  }
+
+  /** Lots des scénarios terminés, avec leurs événements. */
+  @Get('archive')
+  archive(
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+  ) {
+    return this.twin.archived(limit);
   }
 
   @Get('sensors/:id')

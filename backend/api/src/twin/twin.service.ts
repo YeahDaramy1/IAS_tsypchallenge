@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Subject } from 'rxjs';
 import { TwinRepository, type StorageInfo } from './twin.repository';
 import type {
+  TwinArchiveEntry,
   TwinEvent,
   TwinHistoryPoint,
   TwinPayload,
@@ -10,6 +11,8 @@ import type {
 
 const MAX_HISTORY = 1800; // ~30 min à 1 envoi / s (cache mémoire)
 const MAX_EVENTS = 1000;
+const MAX_ARCHIVE = 500; // archive en mémoire (sans PostgreSQL)
+const FINISHED = 'TERMINÉ';
 
 export type TwinMessage =
   | { type: 'snapshot'; data: TwinSnapshot }
@@ -27,6 +30,8 @@ export class TwinService {
   private history: TwinHistoryPoint[] = [];
   private events: TwinEvent[] = [];
   private lastEventId = 0;
+  private archivedSessions = new Set<string>();
+  private archive: TwinArchiveEntry[] = [];
   readonly stream = new Subject<TwinMessage>();
 
   constructor(@Optional() private readonly repo?: TwinRepository) {}
@@ -74,6 +79,11 @@ export class TwinService {
     }
     this.stream.next({ type: 'snapshot', data: s });
     this.repo?.record(s, fresh);
+    if (
+      s.production?.state === FINISHED &&
+      !this.archivedSessions.has(s.sessionId)
+    )
+      this.archiveLots(s);
     return {
       ok: true,
       received: s.sentAt,
@@ -81,6 +91,31 @@ export class TwinService {
       lastEventId: this.lastEventId,
       storage: this.storage().persistence,
     };
+  }
+
+  /** Scénario complet terminé : chaque lot est archivé avec les événements de la session. */
+  private archiveLots(s: TwinSnapshot) {
+    this.archivedSessions.add(s.sessionId);
+    const archivedAt = new Date().toISOString();
+    const events = [...this.events];
+    for (const b of (s.batches ?? []).filter((x) => x.release !== 'À VENIR'))
+      this.archive.unshift({
+        sessionId: s.sessionId,
+        batchId: b.id,
+        archivedAt,
+        scenarioId: s.scenario?.id ?? null,
+        scenarioName: s.scenario?.name ?? null,
+        batch: b,
+        events,
+      });
+    this.archive.splice(MAX_ARCHIVE);
+    this.repo?.archive(s);
+  }
+
+  async archived(limit = 50): Promise<TwinArchiveEntry[]> {
+    const n = Math.max(1, Math.min(limit, MAX_ARCHIVE));
+    if (this.repo?.isReady) return this.repo.archived(n);
+    return this.archive.slice(0, n);
   }
 
   private resetSession(sessionId: string) {

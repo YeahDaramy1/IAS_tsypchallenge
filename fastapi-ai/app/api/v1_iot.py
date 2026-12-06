@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.deps import require_api_key
+from app.core.config import settings
 from app.services import milkscan_iot
 
 # Ordre des canaux attendu. Pour un AS7265x (bibliothèque SparkFun), la fonction
@@ -166,11 +167,20 @@ def examples() -> list[dict]:
 @iot.post("/predict/csv", summary="Prédire un fichier CSV (colonnes ch_1..ch_18, Cow_ID et Fat optionnelles)")
 async def predict_csv(file: UploadFile = File(...)) -> dict:
     try:
-        rows = milkscan_iot.predict_csv(await file.read())
+        contenu = await file.read(settings.max_upload_bytes + 1)      # jamais plus que la limite en mémoire
+        if len(contenu) > settings.max_upload_bytes:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
+                                f"Fichier trop volumineux (maximum {settings.max_upload_bytes // 1024} Ko).")
+        rows = milkscan_iot.predict_csv(contenu)
     except FileNotFoundError as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from e
-    except Exception as e:  # CSV mal formé
+    except HTTPException:
+        raise
+    except ValueError as e:  # colonnes absentes, valeurs inexploitables : message de l'application
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    except Exception as e:  # CSV illisible : pas de détail interne dans la réponse
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "CSV illisible : colonnes ch_1…ch_18 attendues, séparées par des virgules.") from e
     return {"model": _model_ref(), "results": [{
         "row": r["row"], "cow_id": r.get("cow_id"), "fat_percent": r["fat_predicted"], "reliable": r["in_domain"],
         "fat_lab_percent": r.get("fat_lab"), "abs_error": r.get("abs_error")} for r in rows]}

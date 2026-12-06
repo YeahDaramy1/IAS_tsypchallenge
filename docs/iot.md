@@ -219,3 +219,67 @@ permettent de ne regarder qu'une source. Une donnée simulée n'est jamais prés
 - La règle d'évaluation de l'ESP32 est une règle de démonstration, pas un modèle validé. Les mesures
   physico-chimiques n'établissent pas la sécurité microbiologique du lait, et la plateforme ne déclare
   jamais un lot sûr ou contaminé.
+
+## 14. ESP32 analyseur de liquides via MQTT (pont)
+
+Le croquis `iot/esp32-liquid-analyzer` (pH, conductivité DJS-1, température DS18B20, écran LCD ; réglages Wi-Fi et
+broker dans `config.h`) publie une mesure toutes les 5 s sur un broker Mosquitto en TLS (port 8883), au lieu
+d'appeler l'API :
+
+| Sujet | Contenu |
+|---|---|
+| `lab/liquid01/data` | `{"ph":6.62,"temperature_c":4.31,"conductivity_mS_cm":4.812,"ph_ok":true,"temp_ok":true,"ec_ok":true,"liquid":"Milk","confidence":87}` |
+| `lab/liquid01/status` | `online` / `offline` (retenu, dernière volonté) |
+
+Le pont `backend/api/scripts/mqtt-bridge.mjs` s'abonne au broker et transmet chaque mesure à
+`POST /api/v1/ingest` sous forme d'enregistrement `measurement` v2 (`source: physical_iot`) :
+
+- pH, conductivité (mS/cm) et température (°C) deviennent les trois lectures ; `ph_ok: false` ou
+  `temp_ok: false` (le croquis remplace alors la température par 25 °C) donnent une lecture
+  `sensor_unavailable` à valeur nulle, jamais une fausse mesure ; `ec_ok: false` (sonde de conductivité hors du
+  liquide), une valeur hors des plages de la plateforme (conductivité > 25 mS/cm) ou un pH bloqué à 0 / 14
+  donnent une lecture `acquisition_error` sans valeur, et les autres lectures de l'échantillon sont conservées ;
+- `liquid` / `confidence` (reconnaissance faite par l'ESP32) sont affichés par le pont, pas transmis ;
+- `eventTime` est l'heure de réception par le pont (le croquis n'a pas d'horloge) ; la plateforme ajoute
+  `receivedAt` ;
+- `seq` croît même après un redémarrage ; erreur réseau ou 5xx : nouvel essai avec le même `seq` ; 409 est
+  traité comme livré ; 401 arrête le pont ;
+- une mesure au plus toutes les `MIN_INTERVAL_S` secondes (5 par défaut, le rythme du croquis ; augmenter pour
+  créer moins d'échantillons).
+
+Où apparaissent ces mesures :
+
+- **Tableau de bord** : panneau « Prototype ESP32 · réception TRK-101 » (pH, conductivité à 25 °C, température),
+  rafraîchi toutes les 5 s, avec l'âge de la mesure ; au-delà de 90 s elle est grisée (« capteur hors ligne ? »).
+- **Usine 3D** : tant que le camion attend la décision à la réception, la dernière mesure fraîche (< 90 s)
+  remplace les valeurs simulées du lot (pH, conductivité, température, capteur TT-101) et s'affiche à côté des
+  boutons Accepter / Refuser (« Mesure réelle du prototype ESP32 »). La décision reste à l'opérateur. Désactivable
+  dans Options → « Mesures du prototype ESP32 à la réception ». Le reste de la ligne reste simulé.
+- **Capteurs IoT** (`/iot`) : chaque échantillon avec ses trois lectures.
+
+Le pont **n'envoie jamais d'évaluation** : la reconnaissance du liquide faite par l'ESP32 (eau, lait, eau
+salée, vinaigre) n'est pas une décision d'acceptation, donc ces mesures ne déclenchent aucun
+`production_start`. Elles apparaissent sur `/iot` et dans les séries temporelles de `TRK-101`.
+
+Lancement (API démarrée, broker joignable), depuis `backend/api`, avec les variables `MQTT_*` dans `.env`
+(voir `.env.example`) :
+
+```bash
+npm run iot:mqtt-check     # se connecte au broker, affiche la première mesure reçue, s'arrête (sans l'API)
+npm run iot:mqtt-bridge    # transmet les mesures à la plateforme
+```
+
+Le pont vérifie le certificat du broker avec `MQTT_CA` (le `ca.crt` du broker, ou son `server.crt` s'il
+utilise un seul certificat auto-signé). Si le nom du certificat (`CN=mosquitto`) ne correspond pas à
+l'adresse du broker, ajouter `MQTT_SKIP_HOSTNAME=1` : la chaîne reste vérifiée, seul le nom d'hôte ne l'est
+pas (équivalent de `mosquitto_sub --insecure`). Sans `MQTT_CA`, le pont refuse de démarrer, sauf
+`MQTT_INSECURE=1` (aucune vérification, essai de labo uniquement).
+
+Par défaut le pont publie en tant que `esp32-recv-01` (clé de développement). Pour un appareil distinct,
+le déclarer dans `PLATFORM_DEVICES` (ex. `esp32-liquid-01:physical_iot:<clé>`, en gardant les autres
+appareils) et passer `ESP_ID` / `ESP_KEY` au pont.
+
+Limites : côté ESP32, `secureClient.setInsecure()` chiffre le trafic sans vérifier le broker ; pour
+l'authentifier, charger son `ca.crt` avec `secureClient.setCACert(...)`. Testé avec un broker TLS local et un
+ESP32 simulé (messages identiques à ceux du croquis), pas avec la carte réelle.
+

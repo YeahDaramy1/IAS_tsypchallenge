@@ -12,6 +12,7 @@ InfluxDB tourne dans Docker (docker compose up -d). Si InfluxDB est arrêté,
 l'API continue de fonctionner normalement : seul l'historique est indisponible.
 """
 import os
+import re
 from datetime import datetime, timezone
 
 from influxdb_client import InfluxDBClient, Point
@@ -187,6 +188,8 @@ def series(debut, fin, capteurs=None):
     filtre = ""
     if capteurs:
         equipements = sorted({c.split(".")[0] for c in capteurs})
+        if not all(re.fullmatch(r"[A-Za-z0-9_]{1,30}", e) for e in equipements):
+            raise ValueError("Nom d'équipement invalide pour la requête d'historique.")
         filtre = " and (" + " or ".join(f'r.equipement == "{e}"' for e in equipements) + ")"
     requete = f'''
 from(bucket: "{INFLUX_BUCKET}")

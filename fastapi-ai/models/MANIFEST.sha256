@@ -1,0 +1,2 @@
+# SHA-256 des modèles chargés avec joblib (voir app/core/integrity.py). Régénérer : python scripts/update_manifest.py
+a23605bd5ef757de10674c17b9f0f95dabcf107b11b2bcf46d1963d0a7ecda94  iot/MilkScan_IoT_model.joblib

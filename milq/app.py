@@ -9,7 +9,7 @@ import httpx
 import ollama
 import streamlit as st
 
-from chatbot import CONSIGNES, URL_API, repondre
+from chatbot import CONSIGNES, EN_TETES, URL_API, repondre
 
 st.set_page_config(page_title="Assistant laiterie", page_icon="🥛", layout="wide")
 
@@ -31,7 +31,7 @@ if "historique" not in st.session_state:
 def lire_etat():
     """Renvoie (état de l'usine, message d'erreur)."""
     try:
-        reponse = httpx.get(f"{URL_API}/etat", timeout=3)
+        reponse = httpx.get(f"{URL_API}/etat", timeout=3, headers=EN_TETES)
         if reponse.status_code == 200:
             return reponse.json(), None
         return None, reponse.json().get("detail", "Usine injoignable.")

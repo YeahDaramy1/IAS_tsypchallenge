@@ -14,7 +14,17 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { Observable, finalize, interval, map, merge } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  concat,
+  defer,
+  finalize,
+  interval,
+  map,
+  merge,
+  of,
+} from 'rxjs';
 import { SESSION_COOKIE, readCookie } from '../auth/auth.controller';
 import { AuthService } from '../auth/auth.service';
 import { ASSETS, DMZ_TAGS } from './assets';
@@ -45,7 +55,8 @@ const sourcesOf = (v?: string) =>
  * Platform API.
  *  Ingestion (devices, mandatory X-Device-Id + X-Device-Key):
  *    POST /api/v1/ingest                201 delivered · 409 duplicate (delivered) · 422 invalid (kept) · 401 · 503 retry
- *    GET  /api/v1/sim/commands          SSE production_start commands for the 3D simulation
+ *    GET  /api/v1/sim/commands          SSE production_start / scenario_start commands for the 3D simulation
+ *    POST /api/v1/iot/power-on          ESP32 "power on" (physical_iot device): the first one starts scenario 6
  *  Read side (dashboard):
  *    GET  /api/v1/assets · /events · /timeseries · /ingest/overview · /ingest/stream
  *    GET  /api/v1/lots · /lots/:lotId/genealogy
@@ -80,6 +91,18 @@ export class PlatformController {
     return ack;
   }
 
+  /** ESP32 "power on" (forwarded by the MQTT bridge). Only the first one ever starts the exchanger-anomaly scenario. */
+  @Post('iot/power-on')
+  async powerOn(
+    @Headers('x-device-id') deviceId: string | undefined,
+    @Headers('x-device-key') key: string | undefined,
+  ) {
+    const device = this.ingestSvc.devices.authenticate(deviceId, key);
+    if (!device || device.source !== 'physical_iot')
+      throw new UnauthorizedException('Appareil IoT non authentifié');
+    return this.ingestSvc.powerOn(device);
+  }
+
   /** Reached through the web app's server relay (/api/sim/commands), which adds the device headers: no key in URLs. */
   @Sse('sim/commands')
   commands(
@@ -94,6 +117,14 @@ export class PlatformController {
       this.ingestSvc.commands$.pipe(
         map((c) => ({ type: 'production_start', data: c })),
       ),
+      // power on received while no twin page was open: the first page to connect runs it
+      concat(
+        defer(() => {
+          const c = this.ingestSvc.takePendingScenario();
+          return c ? of(c) : EMPTY;
+        }),
+        this.ingestSvc.scenarios$,
+      ).pipe(map((c) => ({ type: 'scenario_start', data: c }))),
       interval(15000).pipe(
         map(() => ({ type: 'ping', data: { t: Date.now() } })),
       ),

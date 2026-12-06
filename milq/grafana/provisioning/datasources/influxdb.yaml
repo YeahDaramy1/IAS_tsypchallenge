@@ -11,4 +11,4 @@ datasources:
       organization: laiterie
       defaultBucket: mesures
     secureJsonData:
-      token: laiterie-token-dev
+      token: $__env{INFLUX_TOKEN}

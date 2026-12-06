@@ -57,36 +57,6 @@ export function AuthScreen({ initialMode }: { initialMode: AuthMode }) {
   return (
     <main className="auth-page">
       <div className="auth-bg" aria-hidden>
-        <svg className="auth-swoosh" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <linearGradient id="sw-cyan" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#2b3bff" stopOpacity="0" />
-              <stop offset=".45" stopColor="#7f8cff" stopOpacity=".95" />
-              <stop offset="1" stopColor="#2b3bff" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="sw-metal" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#0b0b0d" stopOpacity="0" />
-              <stop offset=".5" stopColor="#4a4f6a" stopOpacity=".55" />
-              <stop offset="1" stopColor="#0b0b0d" stopOpacity="0" />
-            </linearGradient>
-            <filter id="sw-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="9" />
-            </filter>
-            <filter id="sw-soft" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="14" />
-            </filter>
-          </defs>
-          <g className="auth-swooshA" fill="none" strokeLinecap="round">
-            <path d="M-200 820C250 640 520 900 900 560S1500 160 1800 240" stroke="url(#sw-metal)" strokeWidth="120" filter="url(#sw-soft)" />
-            <path d="M-200 300C200 380 480 120 860 300S1400 620 1800 480" stroke="url(#sw-metal)" strokeWidth="90" filter="url(#sw-soft)" />
-          </g>
-          <g className="auth-swooshB" fill="none" strokeLinecap="round">
-            <path d="M-150 760C260 560 560 820 940 470S1480 90 1760 150" stroke="url(#sw-cyan)" strokeWidth="14" filter="url(#sw-glow)" />
-            <path d="M-150 760C260 560 560 820 940 470S1480 90 1760 150" stroke="url(#sw-cyan)" strokeWidth="3" />
-            <path d="M-120 150C240 230 520 20 880 190S1380 520 1740 400" stroke="url(#sw-cyan)" strokeWidth="9" opacity=".7" filter="url(#sw-glow)" />
-            <path d="M-120 150C240 230 520 20 880 190S1380 520 1740 400" stroke="url(#sw-cyan)" strokeWidth="2" opacity=".8" />
-          </g>
-        </svg>
         <span className="auth-vignette" />
       </div>
 
@@ -94,12 +64,6 @@ export function AuthScreen({ initialMode }: { initialMode: AuthMode }) {
         className={`auth-card ${switching ? "auth-cardSwitching" : ""}`}
         style={{ height: cardHeight }}
       >
-        <svg className="auth-corner auth-cornerTL" viewBox="0 0 80 80" aria-hidden>
-          <path d="M2 56V24Q2 2 24 2H56Z" />
-        </svg>
-        <svg className="auth-corner auth-cornerBR" viewBox="0 0 80 80" aria-hidden>
-          <path d="M78 24V56Q78 78 56 78H24Z" />
-        </svg>
 
         <div
           ref={loginRef}
@@ -123,24 +87,24 @@ export function AuthScreen({ initialMode }: { initialMode: AuthMode }) {
           <svg className="auth-emblem" viewBox="0 0 120 120">
             <defs>
               <linearGradient id="em-edge" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#c9d0ff" stopOpacity=".9" />
-                <stop offset="1" stopColor="#4453ff" stopOpacity=".25" />
+                <stop offset="0" stopColor="#9db6e2" stopOpacity=".9" />
+                <stop offset="1" stopColor="#075985" stopOpacity=".25" />
               </linearGradient>
               <linearGradient id="em-core" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#7f8cff" />
-                <stop offset="1" stopColor="#2b3bff" />
+                <stop offset="0" stopColor="#0369a1" />
+                <stop offset="1" stopColor="#0369a1" />
               </linearGradient>
             </defs>
             <path
               className="auth-emblemOuter"
               d="M42 6h36l36 36v36l-36 36H42L6 78V42L42 6Z"
-              fill="rgba(127, 140, 255, .08)"
+              fill="rgba(47, 95, 179, .06)"
               stroke="url(#em-edge)"
               strokeWidth="2"
             />
-            <circle cx="60" cy="60" r="30" fill="rgba(11, 11, 13, .55)" stroke="url(#em-core)" strokeWidth="2.5" />
+            <circle cx="60" cy="60" r="30" fill="#ffffff" stroke="url(#em-core)" strokeWidth="2.5" />
             <g className="auth-emblemInner">
-              <rect x="36" y="36" width="48" height="48" rx="12" transform="rotate(45 60 60)" fill="rgba(43, 59, 255, .18)" stroke="url(#em-core)" strokeWidth="2" />
+              <rect x="36" y="36" width="48" height="48" rx="12" transform="rotate(45 60 60)" fill="rgba(47, 95, 179, .12)" stroke="url(#em-core)" strokeWidth="2" />
               <path d="M44 76 76 44M52 80l28-28" stroke="url(#em-core)" strokeWidth="5" strokeLinecap="round" />
             </g>
           </svg>

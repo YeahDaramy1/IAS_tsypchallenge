@@ -1,300 +1,363 @@
 "use client";
 
-import { Crosshair, Eye, Factory, Layers, OctagonX, Pause, Play, Power, RotateCcw, Settings2, SkipForward, Tags } from "lucide-react";
+import { CheckCircle2, Droplets, OctagonX, Pause, Play, Power, RotateCcw, Settings2, XCircle } from "lucide-react";
+import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import Link from "next/link";
-import { useIotLink } from "../../_lib/simCommands";
-import { useLink } from "../../_lib/telemetry";
-import { CAMERA_PRESETS } from "../../_lib/catalog";
-import { STORAGE_TANKS } from "../../_lib/engine";
-import { SCENARIOS, STAGES, clock } from "../../_lib/scenarios";
+import type { ReactNode } from "react";
+import { CIP_PHASES, STORAGE_TANKS, cipBlockReason, cipProgress } from "../../_lib/engine";
+import { STAGES, clock } from "../../_lib/scenarios";
 import { useSim } from "../../_lib/store";
 import type { SimState } from "../../_lib/types";
-import { CleaningButton, MilkScanButtons } from "./ActionButtons";
-import { Badge, Btn, KV, Section, fmt, stageTone } from "./common";
+import { BatchResults } from "./BatchResults";
+import { fmt, stageTone } from "./common";
 
 export function statusInfo(s: SimState): { label: string; tone: "ok" | "warn" | "alarm" | "info" | "default" } {
-  if (s.emergency) return { label: "ARRÊT D'URGENCE", tone: "alarm" };
-  if (s.finished) return { label: "TERMINÉ", tone: "ok" };
-  if (!s.started) return { label: "PRÊT", tone: "default" };
-  if (s.paused) return { label: "PAUSE", tone: "warn" };
+  if (s.emergency) return { label: "Arrêt d'urgence", tone: "alarm" };
+  if (s.finished) return { label: "Terminé", tone: "ok" };
+  if (s.cip.active) return { label: "Nettoyage", tone: "info" };
+  if (!s.started) return { label: "Prêt", tone: "default" };
+  if (s.paused) return { label: "En pause", tone: "warn" };
   switch (s.proc.status) {
     case "stalled":
-      return { label: "ARRÊTÉ (CONDITION)", tone: "warn" };
+      return { label: "Arrêté (condition)", tone: "warn" };
     case "hold":
-      return { label: "EN ATTENTE", tone: "warn" };
+      return { label: "En attente", tone: "warn" };
     case "blocked":
-      return { label: "BLOQUÉ", tone: "alarm" };
+      return { label: "Bloqué", tone: "alarm" };
     case "diverting":
-      return { label: "DÉRIVATION", tone: "alarm" };
+      return { label: "Dérivation", tone: "alarm" };
     default:
-      return { label: "EN MARCHE", tone: "ok" };
+      return { label: "En marche", tone: "ok" };
   }
+}
+
+const PILL: Record<string, string> = {
+  default: "border-[#c9cdd2] bg-white text-[#1c1f23]",
+  ok: "border-[#1e7b34] bg-white text-[#1e7b34]",
+  warn: "border-[#c9cdd2] bg-white text-[#1c1f23]",
+  alarm: "border-[#b42318] bg-[#b42318] text-white",
+  info: "border-[#c9cdd2] bg-white text-[#1c1f23]",
+};
+
+export function StatusPill({ sim }: { sim: SimState }) {
+  const st = statusInfo(sim);
+  return (
+    <span className={`inline-flex items-center gap-2 rounded-md border-2 px-3 py-1 text-[15px] font-semibold ${PILL[st.tone]}`}>
+      {st.tone === "ok" ? <span className="h-2.5 w-2.5 rounded-full bg-[#1e7b34]" /> : null}
+      {st.label}
+    </span>
+  );
+}
+
+/** Large, plain button for the main actions (at least 56 px tall, 17 px text). */
+export function BigBtn({
+  children,
+  onClick,
+  tone = "default",
+  disabled,
+  title,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  tone?: "go" | "stop" | "danger" | "default" | "blue";
+  disabled?: boolean;
+  title?: string;
+}) {
+  const t: Record<string, string> = {
+    go: "border-[#1e7b34] bg-[#1e7b34] text-white hover:bg-[#17632a]",
+    stop: "border-[#b42318] bg-white text-[#b42318] hover:bg-[#fdf1f0]",
+    danger: "border-[#b42318] bg-[#b42318] text-white hover:bg-[#931c13]",
+    blue: "border-[#1c1f23] bg-[#1c1f23] text-white hover:bg-[#33383f]",
+    default: "border-[#9aa0a6] bg-white text-[#1c1f23] hover:bg-[#eceef0]",
+  };
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      className={`flex min-h-14 w-full items-center justify-center gap-2.5 rounded-md border-2 px-4 py-3 text-[17px] font-semibold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1c1f23]/40 disabled:cursor-not-allowed ${disabled ? "border-[#c9cdd2] bg-[#e7e9eb] text-[#8a9096]" : t[tone]}`}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function TopBar() {
   const sim = useSim((s) => s.sim);
-  const ui = useSim((s) => s.ui);
-  const setScenario = useSim((s) => s.setScenario);
   const setUI = useSim((s) => s.setUI);
-  const st = statusInfo(sim);
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-slate-800 bg-slate-950 px-3">
-      <Link href="/" className="flex items-center gap-2 text-sky-300 hover:text-sky-200" title="Accueil">
-        <Factory className="h-5 w-5" />
-        <span className="text-sm font-black tracking-wide">MilkScan AI</span>
+    <header className="flex h-16 shrink-0 items-center gap-4 border-b border-[#c9cdd2] bg-[#f2f3f4] px-5">
+      <Link href="/" className="flex items-center gap-2.5 text-ink hover:text-[#1c1f23]" title="Accueil">
+        
+        <span className="text-[19px] font-bold">Usine 3D</span>
       </Link>
-      <span className="hidden text-xs text-slate-400 2xl:inline">Jumeau numérique 3D — usine de traitement du lait (démonstration)</span>
-      <div className="mx-2 h-6 w-px bg-slate-800" />
-      <label className="flex items-center gap-2 text-xs text-slate-400">
-        Scénario
-        <select
-          aria-label="Scénario"
-          value={sim.scenarioId}
-          onChange={(e) => setScenario(Number(e.target.value))}
-          className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100"
-        >
-          {SCENARIOS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Badge tone={st.tone}>{st.label}</Badge>
-      <span className="font-mono text-xs text-slate-300" title="Heure simulée">
+      <StatusPill sim={sim} />
+      <span className="font-mono text-[16px] text-[#3b4047]" title="Heure simulée">
         {clock(sim.time)}
       </span>
-      <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">DONNÉES SIMULÉES</span>
-      <div className="ml-auto flex items-center gap-1">
-        <Btn tone={ui.showLabels ? "primary" : "default"} onClick={() => setUI({ showLabels: !ui.showLabels })} title="Afficher / masquer les étiquettes">
-          <Tags className="h-3.5 w-3.5" /> Étiquettes
-        </Btn>
-        <Btn tone={ui.xray ? "primary" : "default"} onClick={() => setUI({ xray: !ui.xray })} title="Cuves transparentes (niveaux visibles)">
-          <Eye className="h-3.5 w-3.5" /> Vue transparente
-        </Btn>
-        <LinkBadge />
-        <Btn onClick={() => setUI({ rulesOpen: true })} title="Règle de démonstration et profil de pasteurisation">
-          <Settings2 className="h-3.5 w-3.5" /> Règles & profil
-        </Btn>
+      <span className="hidden text-[14px] text-[#5d636b] md:inline">Données simulées</span>
+      <div className="ms-auto flex items-center gap-3">
+        <LanguageSwitcher />
+        <Link
+          href="/dashboard"
+          target="_blank"
+          className="inline-flex min-h-11 items-center rounded-md border border-[#9aa0a6] bg-white px-4 text-[16px] font-medium text-[#1c1f23] hover:bg-[#eceef0]"
+        >
+          Tableau de bord
+        </Link>
+        <button
+          type="button"
+          onClick={() => setUI({ optionsOpen: true })}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md border border-[#9aa0a6] bg-white px-4 text-[16px] font-medium text-[#1c1f23] hover:bg-[#eceef0]"
+        >
+          <Settings2 className="h-5 w-5" /> Options
+        </button>
       </div>
     </header>
   );
 }
 
-const STAGE_MACHINE = ["TRK-101 (camion à quai)", "P-101 · TK-101", "E-301 · HT-301 · FDV-301", "TK-401 · CH-401", "", "ST-601 (MilkScan 2)", "REL-701"];
+/** What the operator should do now: one clear action at a time. */
+export function NextAction({ compact = false }: { compact?: boolean }) {
+  const sim = useSim((s) => s.sim);
+  const a = useSim();
+  const b = sim.batches[sim.proc.batchIndex];
+  const st = sim.proc.stage;
+  const cipWhy = cipBlockReason(sim);
+  const hint = (t: ReactNode, tone = "text-[#3b4047]") => <p className={`text-[16px] leading-snug ${tone}`}>{t}</p>;
+  const cleaning =
+    sim.line === "à nettoyer" && !cipWhy ? (
+      <BigBtn tone="default" onClick={a.startCleaning}>
+        <Droplets className="h-5 w-5" /> Nettoyer la ligne (NEP)
+      </BigBtn>
+    ) : null;
 
-export function Sidebar() {
+  if (sim.emergency)
+    return (
+      <div className="space-y-3">
+        {hint("Arrêt d'urgence actif. Réarmez, puis reprenez.", "text-[#b42318]")}
+        <BigBtn tone="blue" onClick={a.rearm}>
+          <Power className="h-5 w-5" /> Réarmer
+        </BigBtn>
+      </div>
+    );
+
+  if (sim.cip.active)
+    return (
+      <div className="space-y-3">
+        {hint(
+          <>
+            Nettoyage en cours : phase {sim.cip.phase + 1}/{CIP_PHASES.length}, {CIP_PHASES[sim.cip.phase].label}.
+          </>,
+        )}
+        <div className="h-2.5 overflow-hidden rounded-sm bg-[#dfe2e5]" role="progressbar" aria-valuenow={Math.round(cipProgress(sim) * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full bg-[#1c1f23]" style={{ width: `${Math.round(cipProgress(sim) * 100)}%` }} />
+        </div>
+        {sim.paused ? (
+          <BigBtn tone="go" onClick={a.resume}>
+            <Play className="h-5 w-5" /> Reprendre
+          </BigBtn>
+        ) : (
+          <BigBtn onClick={a.pause}>
+            <Pause className="h-5 w-5" /> Pause
+          </BigBtn>
+        )}
+      </div>
+    );
+
+  if (sim.finished)
+    return (
+      <div className="space-y-3">
+        {hint("Production terminée. Vous pouvez recommencer.")}
+        <BatchResults batches={sim.batches} />
+        {cleaning}
+        <BigBtn tone="blue" onClick={a.reset}>
+          <RotateCcw className="h-5 w-5" /> Recommencer
+        </BigBtn>
+      </div>
+    );
+
+  const waitingDecision = st === 0 && !b.milkscan;
+  if (waitingDecision)
+    return (
+      <div className="space-y-3">
+        {hint(<>Le camion de {b.farm} est à quai. Acceptez ou refusez le lait.</>)}
+        <div className="rounded-md border-2 border-[#c9cdd2] bg-white px-3 py-2.5">
+          <p className="text-[14px] text-[#5d636b]">{b.probe ? "Mesure réelle du prototype ESP32" : "Mesures simulées"}</p>
+          <p className="mt-1 font-mono text-[16px] text-[#1c1f23]">
+            pH {b.raw.ph.toFixed(2)} · {b.raw.ec25.toFixed(2)} mS/cm · {b.raw.temp.toFixed(1)} °C
+          </p>
+        </div>
+        {sim.line === "à nettoyer" && hint("La ligne n'a pas été nettoyée depuis la dernière production.", "text-[#1c1f23]")}
+        {cleaning}
+        <BigBtn tone="go" onClick={() => a.milkscanDecision(true)}>
+          <CheckCircle2 className="h-6 w-6" /> Accepter le lait
+        </BigBtn>
+        <BigBtn tone="stop" onClick={() => a.milkscanDecision(false)}>
+          <XCircle className="h-6 w-6" /> Refuser le lait
+        </BigBtn>
+      </div>
+    );
+
+  return (
+    <div className="space-y-3">
+      {!compact && <PendingActions />}
+      {!sim.started ? (
+        <BigBtn tone="go" onClick={a.start}>
+          <Play className="h-5 w-5" /> Démarrer
+        </BigBtn>
+      ) : sim.paused ? (
+        <BigBtn tone="go" onClick={a.resume}>
+          <Play className="h-5 w-5" /> Reprendre
+        </BigBtn>
+      ) : (
+        <BigBtn onClick={a.pause}>
+          <Pause className="h-5 w-5" /> Pause
+        </BigBtn>
+      )}
+    </div>
+  );
+}
+
+export function EmergencyButton() {
+  const sim = useSim((s) => s.sim);
+  const a = useSim();
+  if (sim.emergency) return null;
+  return (
+    <BigBtn tone="danger" onClick={a.emergencyStop} disabled={!sim.started || sim.finished}>
+      <OctagonX className="h-5 w-5" /> Arrêt d&apos;urgence
+    </BigBtn>
+  );
+}
+
+export function ControlPanel() {
   const sim = useSim((s) => s.sim);
   const a = useSim();
   const b = sim.batches[sim.proc.batchIndex];
   const st = sim.proc.stage;
   const ph = sim.phys;
   const temp =
-    st <= 1 ? sim.sensors["TT-101"].value : st === 2 ? ph.holdEndTemp : st === 3 ? ph.coolerOut : st === 4 ? ph.coolerOut : st === 5 ? sim.sensors["TT-601"].value : b.tankId ? sim.tanks[b.tankId].temp : null;
-  const flow = st === 1 ? ph.receptionFlow : st === 2 ? ph.feedFlow : st === 4 ? ph.storageFlow : 0;
-  const status = statusInfo(sim);
-  const msgTone = sim.emergency || sim.proc.status === "blocked" || sim.proc.status === "diverting" ? "text-red-300" : sim.proc.status === "stalled" || sim.proc.status === "hold" ? "text-amber-300" : "text-slate-200";
-  const canRun = !sim.emergency && !sim.finished;
+    st <= 1 ? sim.sensors["TT-101"].value : st === 2 ? ph.holdEndTemp : st <= 4 ? ph.coolerOut : st === 5 ? sim.sensors["TT-601"].value : b.tankId ? sim.tanks[b.tankId].temp : null;
+  const msgTone = sim.emergency || sim.proc.status === "blocked" || sim.proc.status === "diverting" ? "text-[#b42318]" : sim.proc.status === "stalled" || sim.proc.status === "hold" ? "text-[#1c1f23]" : "text-[#3b4047]";
+  const stepNo = Math.min(7, st + 1);
   return (
-    <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-slate-950/95">
-      <Section title="Pilotage de la simulation">
-        <div className="grid grid-cols-2 gap-1.5">
-          <Btn tone="ok" onClick={a.start} disabled={!canRun || (sim.started && !sim.paused)}>
-            <Play className="h-3.5 w-3.5" /> DÉMARRER
-          </Btn>
-          <Btn tone="warn" onClick={a.pause} disabled={!sim.running || sim.paused || sim.emergency}>
-            <Pause className="h-3.5 w-3.5" /> PAUSE
-          </Btn>
-          <Btn tone="primary" onClick={a.resume} disabled={!sim.running || !sim.paused || sim.emergency}>
-            <Play className="h-3.5 w-3.5" /> REPRENDRE
-          </Btn>
-          <Btn onClick={a.stepNext} disabled={!canRun}>
-            <SkipForward className="h-3.5 w-3.5" /> ÉTAPE SUIVANTE
-          </Btn>
-          <Btn onClick={a.reset}>
-            <RotateCcw className="h-3.5 w-3.5" /> RÉINITIALISER
-          </Btn>
-          {sim.emergency ? (
-            <Btn tone="warn" onClick={a.rearm}>
-              <Power className="h-3.5 w-3.5" /> RÉARMER
-            </Btn>
-          ) : (
-            <Btn tone="danger" onClick={a.emergencyStop} disabled={!sim.started || sim.finished}>
-              <OctagonX className="h-3.5 w-3.5" /> ARRÊT D&apos;URGENCE
-            </Btn>
-          )}
+    <aside className="flex w-[23rem] shrink-0 flex-col overflow-y-auto border-r border-[#c9cdd2] bg-[#f2f3f4] text-[#1c1f23]">
+      <section className="border-b border-[#c9cdd2] px-5 pb-5 pt-5">
+        <p className="text-[14px] font-semibold uppercase tracking-[0.06em] text-[#5d636b]">Lot en cours</p>
+        <p className="mt-1 text-[22px] font-bold leading-tight">{b.id}</p>
+        <p className="text-[16px] text-[#3b4047]">{b.farm} · {b.volumeInitial.toLocaleString("fr-FR")} L</p>
+        <p className="mt-4 text-[18px] font-semibold text-[#1c1f23]">
+          {sim.cip.active ? "Nettoyage de la ligne" : `Étape ${stepNo} sur 7`}
+        </p>
+        <p className="text-[18px] font-semibold leading-snug">{sim.cip.active ? "NEP" : STAGES[Math.min(6, st)].name}</p>
+        <div className="mt-3 h-2.5 overflow-hidden rounded-sm bg-[#dfe2e5]" aria-hidden>
+          <div className="h-full bg-[#1c1f23] transition-[width]" style={{ width: `${Math.round(((st + sim.proc.progress) / 7) * 100)}%` }} />
         </div>
-        <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
-          <span>Vitesse</span>
-          <div className="flex gap-1">
-            {[1, 2, 4, 8].map((v) => (
-              <Btn key={v} tone={a.ui.speed === v ? "primary" : "default"} onClick={() => a.setUI({ speed: v })} className="px-1.5 py-0.5">
-                ×{v}
-              </Btn>
-            ))}
-          </div>
-        </div>
-      </Section>
+        {sim.started || sim.cip.active ? <p className={`mt-3 text-[16px] leading-snug ${msgTone}`}>{sim.proc.message}</p> : null}
+        <p className="mt-2 text-[16px] text-[#3b4047]">
+          Température : <span className="font-semibold text-ink">{fmt(temp, 1, "°C")}</span>
+        </p>
+      </section>
 
-      <Section title="État du procédé" right={<Badge tone={status.tone}>{status.label}</Badge>}>
-        <div className="mb-1 text-xs font-semibold text-sky-200">
-          Étape {Math.min(7, st + 1)}/7 — {STAGES[Math.min(6, st)].name}
-        </div>
-        <div className="mb-1.5 h-1.5 overflow-hidden rounded bg-slate-800">
-          <div className="h-full bg-sky-500 transition-[width]" style={{ width: `${Math.round(sim.proc.progress * 100)}%` }} />
-        </div>
-        <p className={`mb-1.5 text-xs leading-snug ${msgTone}`}>{sim.proc.message}</p>
-        <KV k="Lot" v={`${b.id} (${sim.proc.batchIndex + 1}/${sim.batches.length})`} tone="info" />
-        <KV k="Ferme" v={b.farm} />
-        <KV k="Équipement" v={st === 4 ? b.targetTank ?? "—" : STAGE_MACHINE[st]} />
-        <KV k="Volume" v={`${b.volumeInitial.toLocaleString("fr-FR")} L`} />
-        <KV k="Température" v={fmt(temp, 1, "°C")} />
-        <KV k="Débit" v={`${Math.round(flow).toLocaleString("fr-FR")} L/h`} />
-      </Section>
+      <section className="space-y-3 border-b border-[#c9cdd2] px-5 py-5">
+        <p className="text-[14px] font-semibold uppercase tracking-[0.06em] text-[#5d636b]">À faire maintenant</p>
+        <NextAction />
+      </section>
 
-      <Section title="Décision MilkScan AI & nettoyage">
-        <div className="space-y-2.5">
-          <MilkScanButtons />
-          <CleaningButton />
-        </div>
-      </Section>
-
-      <PendingActions />
-
-      <Section title="Étapes du procédé">
-        <ol className="relative space-y-1">
+      <section className="px-5 py-5">
+        <p className="mb-2 text-[14px] font-semibold uppercase tracking-[0.06em] text-[#5d636b]">Étapes</p>
+        <ol className="space-y-1">
           {STAGES.map((stg, i) => {
             const s = b.stages[i];
             const tone = stageTone(s);
-            const dot = tone === "ok" ? "bg-emerald-500" : tone === "info" ? "bg-sky-500 animate-pulse" : tone === "alarm" ? "bg-red-500" : tone === "warn" ? "bg-amber-500" : "bg-slate-600";
-            const text = tone === "ok" ? "text-emerald-200" : tone === "info" ? "text-sky-200" : tone === "alarm" ? "text-red-200" : tone === "warn" ? "text-amber-200" : "text-slate-400";
+            const dot = tone === "ok" ? "bg-[#1e7b34]" : tone === "info" ? "bg-[#1c1f23]" : tone === "alarm" ? "bg-[#b42318]" : tone === "warn" ? "bg-[#5d636b]" : "border-2 border-[#9aa0a6]";
+            const word = s === "done" ? "Fait" : s === "active" ? "En cours" : s === "blocked" ? "Bloqué" : s === "warning" ? "Attente" : "";
             return (
               <li key={stg.id}>
                 <button
                   type="button"
-                  aria-label={`Étape ${i + 1} : ${stg.name}`}
                   onClick={() => a.focusPreset(stg.preset)}
-                  className={`flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-slate-800 ${i === st ? "bg-slate-800/70" : ""}`}
+                  title="Montrer cette étape dans la 3D"
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left text-[16px] hover:bg-[#eceef0] ${i === st && !sim.cip.active ? "bg-[#eceef0] font-semibold" : ""}`}
                 >
-                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
-                  <span className={`flex-1 ${text}`}>
+                  <span className={`h-3 w-3 shrink-0 rounded-full ${dot}`} />
+                  <span className="flex-1">
                     {i + 1}. {stg.short}
                   </span>
-                  <span className="text-[10px] uppercase text-slate-500">
-                    {s === "done" ? "terminé" : s === "active" ? "en cours" : s === "blocked" ? "bloqué" : s === "warning" ? "attente" : ""}
-                  </span>
+                  <span className="text-[14px] text-[#5d636b]">{word}</span>
                 </button>
               </li>
             );
           })}
         </ol>
-      </Section>
+      </section>
 
-      <Section title="Vues caméra">
-        <div className="grid grid-cols-2 gap-1">
-          {CAMERA_PRESETS.map((p) => (
-            <Btn key={p.key} tone={a.ui.focus.kind === "preset" && a.ui.focus.key === p.key ? "primary" : "default"} onClick={() => a.focusPreset(p.key)} className="justify-start">
-              <Crosshair className="h-3 w-3" /> {p.label}
-            </Btn>
-          ))}
-        </div>
-        <Btn tone={a.ui.pheExploded ? "primary" : "default"} className="mt-1.5 w-full" onClick={() => a.setUI({ pheExploded: !a.ui.pheExploded })}>
-          <Layers className="h-3.5 w-3.5" /> Circuits internes des échangeurs
-        </Btn>
-      </Section>
+      <div className="sticky bottom-0 mt-auto border-t border-[#c9cdd2] bg-[#f2f3f4] px-5 py-4">
+        <EmergencyButton />
+      </div>
     </aside>
   );
 }
 
+/** Situations that need the operator (lab decision, steam fault, choice of tank). */
 function PendingActions() {
   const sim = useSim((s) => s.sim);
   const a = useSim();
   const b = sim.batches[sim.proc.batchIndex];
   const st = sim.proc.stage;
-  const items: React.ReactNode[] = [];
+  const items: ReactNode[] = [];
   if (st === 5 && sim.proc.sub === "hold")
     items.push(
-      <div key="l2" className="space-y-1.5">
-        <p className="text-xs text-amber-200">Station 2 : {b.id} reste EN ATTENTE tant que le laboratoire n&apos;a pas statué.</p>
-        <div className="flex flex-wrap gap-1.5">
-          <Btn tone="ok" onClick={() => a.labDecision2(b.id, true)}>Labo : conforme</Btn>
-          <Btn tone="danger" onClick={() => a.labDecision2(b.id, false)}>Labo : non conforme</Btn>
-          <Btn onClick={a.leaveOnHold}>Laisser en attente</Btn>
-        </div>
+      <div key="l2" className="space-y-2">
+        <p className="text-[16px] text-[#1c1f23]">Le lot {b.id} attend le résultat du laboratoire.</p>
+        <BigBtn tone="go" onClick={() => a.labDecision2(b.id, true)}>Labo : conforme</BigBtn>
+        <BigBtn tone="stop" onClick={() => a.labDecision2(b.id, false)}>Labo : non conforme</BigBtn>
+        <BigBtn onClick={a.leaveOnHold}>Laisser en attente</BigBtn>
+      </div>,
+    );
+  if (sim.exchanger === "active")
+    items.push(
+      <div key="ex" className="space-y-2">
+        <p className="text-[16px] font-semibold text-[#b42318]">Alerte échangeur E-301</p>
+        <p className="text-[16px] text-[#3b4047]">
+          Plaques encrassées et pression inversée : risque de mélange lait cru / lait pasteurisé. La ligne continue : le lait envoyé
+          en avant est exposé et le lot sera affecté.
+        </p>
+        <p className="font-mono text-[15px] text-[#b42318]">{`Lait exposé : ${Math.round(b.pasteurization.exposedVolume).toLocaleString("fr-FR")} L`}</p>
+        {!sim.paused && (
+          <BigBtn tone="stop" onClick={a.stopForExchanger}>Arrêter la production</BigBtn>
+        )}
+        <BigBtn tone="blue" onClick={a.clearExchangerFault}>Réparer l&apos;échangeur E-301</BigBtn>
       </div>,
     );
   if (sim.fault === "active")
     items.push(
-      <div key="f" className="space-y-1.5">
-        <p className="text-xs text-red-200">Défaut d&apos;alimentation vapeur : l&apos;eau chaude chute, la température de chambrage ne peut être tenue.</p>
-        <Btn tone="warn" onClick={a.clearFault}>Acquitter / réparer le défaut vapeur (E-310)</Btn>
+      <div key="f" className="space-y-2">
+        <p className="text-[16px] text-[#b42318]">Panne de vapeur : la température de pasteurisation ne peut pas être tenue.</p>
+        <BigBtn tone="blue" onClick={a.clearFault}>Réparer la panne de vapeur</BigBtn>
       </div>,
     );
   if (st <= 4 && (b.filling === "en attente" || sim.proc.sub === "mix"))
     items.push(
-      <div key="t" className="space-y-1">
-        <label className="flex items-center justify-between gap-2 text-xs text-slate-300">
-          Cuve de destination ({b.id})
-          <select
-            aria-label="Cuve de destination"
-            value={b.targetTank ?? ""}
-            onChange={(e) => a.setTargetTank(b.id, e.target.value)}
-            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-xs"
-          >
-            {STORAGE_TANKS.map((t) => (
-              <option key={t} value={t}>
-                {t} {sim.tanks[t].batchId ? `(${sim.tanks[t].batchId})` : "(vide)"}
-              </option>
-            ))}
-          </select>
-        </label>
-        {sim.proc.sub === "mix" && <p className="text-xs text-red-300">Mélange de lots interdit : choisissez une cuve vide ou vidangez-la.</p>}
-      </div>,
+      <label key="t" className="block space-y-1.5">
+        <span className="text-[16px]">Le lot {b.id} ira dans la cuve :</span>
+        <select
+          aria-label="Cuve de destination"
+          value={b.targetTank ?? ""}
+          onChange={(e) => a.setTargetTank(b.id, e.target.value)}
+          className="block min-h-12 w-full rounded-md border border-[#9aa0a6] bg-white px-3 text-[16px]"
+        >
+          {STORAGE_TANKS.map((t) => (
+            <option key={t} value={t}>
+              {t} {sim.tanks[t].batchId ? `(contient ${sim.tanks[t].batchId})` : "(vide)"}
+            </option>
+          ))}
+        </select>
+        {sim.proc.sub === "mix" && <span className="block text-[15px] text-[#b42318]">Cette cuve contient déjà un autre lot : choisissez une cuve vide.</span>}
+      </label>,
     );
-  if (sim.emergency) items.unshift(<p key="e" className="text-xs text-red-300">Arrêt d&apos;urgence : appuyez sur RÉARMER puis REPRENDRE.</p>);
   if (!items.length) return null;
-  return (
-    <Section title="Actions requises / paramètres du lot">
-      <div className="space-y-2.5">{items}</div>
-    </Section>
-  );
-}
-
-/** Indicateur + interrupteur d'envoi des données vers le système (tableau de bord). */
-function LinkBadge() {
-  const link = useLink();
-  const dot = link.status === "connecté" ? "bg-emerald-400" : link.status === "hors ligne" ? "bg-red-500" : link.status === "désactivé" ? "bg-slate-500" : "bg-amber-400";
-  return (
-    <div className="flex items-center gap-1">
-      <button
-        type="button"
-        onClick={() => link.setEnabled(!link.enabled)}
-        title={link.error ? `Erreur : ${link.error} — vérifiez que l'API (backend/api) tourne sur le port 3001` : "Activer / désactiver l'envoi des données vers le système"}
-        className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-800"
-      >
-        <span className={`h-2 w-2 rounded-full ${dot}`} />
-        Système : {link.status}
-      </button>
-      <IotBadge />
-      <Link href="/dashboard" target="_blank" className="rounded border border-sky-600 bg-sky-900/50 px-2 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-800/60">
-        Tableau de bord ↗
-      </Link>
-    </div>
-  );
-}
-
-/** IoT command channel: shows whether the twin listens for production-start commands and the last one. */
-function IotBadge() {
-  const iot = useIotLink();
-  const dot = iot.status === "connecté" ? "bg-emerald-400" : iot.status === "hors ligne" ? "bg-red-500" : "bg-amber-400";
-  const last = iot.last;
-  return (
-    <span
-      title={last ? `${last.startEventId} (échantillon ${last.sampleId}) : ${last.state}${last.detail ? ` — ${last.detail}` : ""}` : "Commandes de démarrage IoT (ESP32 → API → jumeau)"}
-      className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200"
-    >
-      <span className={`h-2 w-2 rounded-full ${dot}`} />
-      IoT : {last ? `${last.startEventId} ${last.state}` : iot.status}
-    </span>
-  );
+  const urgent = (st === 5 && sim.proc.sub === "hold") || sim.fault === "active" || sim.exchanger === "active" || sim.proc.sub === "mix";
+  return <div className={`space-y-4 rounded-md border-2 p-3 ${urgent ? "border-[#b42318]" : "border-[#c9cdd2]"}`}>{items}</div>;
 }

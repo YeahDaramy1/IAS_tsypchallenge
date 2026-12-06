@@ -8,7 +8,10 @@ Lancer :  uvicorn api:app --reload
 Docs   :  http://127.0.0.1:8000/docs
 """
 import asyncio
+import hmac
 import json
+import os
+import queue
 import threading
 import time
 import uuid
@@ -19,7 +22,8 @@ from typing import Literal, Optional
 
 import yaml
 from asyncua import Client
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import exposition
@@ -131,7 +135,21 @@ async def lifespan(app):
     tache.cancel()
 
 
-app = FastAPI(title="API Laiterie virtuelle", lifespan=lifespan)
+CLE_API = os.getenv("MILQ_API_KEY", "")
+
+
+def exiger_cle(x_api_key: Optional[str] = Header(None)):
+    """Si MILQ_API_KEY est définie, toute route exige l'en-tête X-API-Key (sinon l'API est ouverte : développement)."""
+    if CLE_API and not (x_api_key and hmac.compare_digest(x_api_key, CLE_API)):
+        raise HTTPException(status_code=401, detail="Clé API absente ou invalide (en-tête X-API-Key).")
+
+
+if not CLE_API:
+    print("ATTENTION : MILQ_API_KEY absente, l'API de la laiterie n'exige aucune clé (développement seulement).")
+
+# Avec une clé, la documentation interactive est désactivée (elle contourne les dépendances de route).
+app = FastAPI(title="API Laiterie virtuelle", lifespan=lifespan, dependencies=[Depends(exiger_cle)],
+              docs_url=None if CLE_API else "/docs", redoc_url=None, openapi_url=None if CLE_API else "/openapi.json")
 
 
 def donnees_fraiches():
@@ -274,12 +292,41 @@ def _charger_incidents():
     return json.loads(FICHIER_INCIDENTS.read_text(encoding="utf-8"))
 
 
+def _ecrire_incidents(incidents):
+    """Écriture atomique : fichier temporaire puis remplacement. Un arrêt en plein milieu ne laisse pas un JSON tronqué."""
+    temporaire = FICHIER_INCIDENTS.with_suffix(".json.tmp")
+    temporaire.write_text(json.dumps(incidents, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(temporaire, FICHIER_INCIDENTS)
+
+
 def _sauver_incident(inc):
     with _verrou_incidents:
         incidents = _charger_incidents()
         incidents[inc["id"]] = inc
-        FICHIER_INCIDENTS.write_text(json.dumps(incidents, ensure_ascii=False, indent=1), encoding="utf-8")
+        _ecrire_incidents(incidents)
     return inc
+
+
+def _modifier_incident(incident_id, appliquer):
+    """Lecture, modification et écriture sous le même verrou : deux corrections simultanées ne s'écrasent plus."""
+    with _verrou_incidents:
+        incidents = _charger_incidents()
+        inc = incidents.get(incident_id)
+        if inc is None:
+            raise HTTPException(status_code=404, detail=f"Incident inconnu : {incident_id}")
+        appliquer(inc)
+        incidents[incident_id] = inc
+        _ecrire_incidents(incidents)
+    return inc
+
+
+def _equipement_connu(nom):
+    """Un incident ne peut porter que sur un équipement ou un point de la topologie de l'usine."""
+    nom = nom.upper()
+    if nom not in CONFIG["equipements"] and nom not in TOPOLOGIE.get("noeuds", {}):
+        raise HTTPException(status_code=422, detail=f"Équipement inconnu : {nom}. "
+                            f"Équipements : {', '.join(CONFIG['equipements'])}")
+    return nom
 
 
 def _incident(incident_id):
@@ -360,7 +407,7 @@ def liste_incidents():
 def creer_incident(entree: IncidentEntree):
     """Déclare un incident (début estimé, début au plus tôt, détection, isolement)."""
     inc = {"id": uuid.uuid4().hex[:8], "cree_le": time.time(), "type": entree.type,
-           "equipement": entree.equipement.upper(), "description": entree.description,
+           "equipement": _equipement_connu(entree.equipement), "description": entree.description,
            "debut_estime": _epoch(entree.debut_estime), "debut_au_plus_tot": _epoch(entree.debut_au_plus_tot),
            "detection": _epoch(entree.detection), "isolation": _epoch(entree.isolation),
            "source": entree.source or {"origine": "déclaration manuelle"}, "remarques": []}
@@ -374,7 +421,7 @@ def creer_incident(entree: IncidentEntree):
 @app.post("/incidents/depuis-evenement")
 def incident_depuis_evenement(ev: EvenementEntree):
     """Ouvre un incident à partir d'un épisode d'alarme ; la chronologie est estimée sur les mesures."""
-    equip = ev.equipement.upper()
+    equip = _equipement_connu(ev.equipement)
     inc = {"id": uuid.uuid4().hex[:8], "cree_le": time.time(), "equipement": equip, "type": "autre",
            "description": f"Ouvert depuis l'alarme {ev.code} de {equip}", "detection": ev.debut,
            "debut_estime": ev.debut, "debut_au_plus_tot": None,
@@ -408,14 +455,14 @@ def incident_depuis_evenement(ev: EvenementEntree):
 @app.patch("/incidents/{incident_id}")
 def modifier_incident(incident_id: str, modif: IncidentModification):
     """Corrige la chronologie d'un incident (par exemple : heure d'isolement)."""
-    inc = _incident(incident_id)
-    for champ, valeur in modif.model_dump(exclude_unset=True).items():
-        inc[champ] = _epoch(valeur) if isinstance(valeur, datetime) else valeur
-    try:
-        exposition.normaliser_incident(inc)
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    return _sauver_incident(inc)
+    def appliquer(inc):
+        for champ, valeur in modif.model_dump(exclude_unset=True).items():
+            inc[champ] = _epoch(valeur) if isinstance(valeur, datetime) else valeur
+        try:
+            exposition.normaliser_incident(inc)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+    return _modifier_incident(incident_id, appliquer)
 
 
 @app.get("/incidents/{incident_id}")
@@ -439,7 +486,7 @@ def lots_exposes(incident_id: str):
 @app.post("/exposition/evaluer")
 def evaluer_sans_enregistrer(entree: IncidentEntree):
     """Évalue un incident hypothétique sans l'enregistrer (même calcul que /incidents/{id}/lots)."""
-    inc = {"type": entree.type, "equipement": entree.equipement.upper(),
+    inc = {"type": entree.type, "equipement": _equipement_connu(entree.equipement),
            "debut_estime": _epoch(entree.debut_estime), "debut_au_plus_tot": _epoch(entree.debut_au_plus_tot),
            "detection": _epoch(entree.detection), "isolation": _epoch(entree.isolation)}
     try:
@@ -447,3 +494,116 @@ def evaluer_sans_enregistrer(entree: IncidentEntree):
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     return evaluer_incident(inc)
+
+
+# ---------------------------------------------------------------------------
+# Chatbot (bulle de l'application web) : le même assistant que chatbot.py / app.py
+# ---------------------------------------------------------------------------
+MAX_QUESTION = 1000
+_places_chat = threading.BoundedSemaphore(2)   # appels simultanés au modèle (Ollama les met en file d'attente)
+
+
+class QuestionChat(BaseModel):
+    message: str = Field(..., min_length=1, max_length=MAX_QUESTION, description="Question de l'opérateur")
+    langue: Literal["fr", "en", "tn"] = Field("fr", description="Langue de la réponse : fr, en ou tn (derja, écriture arabe)")
+
+
+class ReponseChat(BaseModel):
+    reponse: str
+    outils: list[str] = Field(default_factory=list, description="Outils consultés pour répondre (données lues)")
+
+
+def _erreur_ollama(e, chatbot):
+    """Message pour l'opérateur quand Ollama refuse la question (modèle absent, etc.) ; None pour une autre erreur."""
+    if type(e).__name__ != "ResponseError":
+        return None
+    erreur = str(getattr(e, "error", e))
+    if "not found" in erreur.lower():
+        return (f"Le modèle de l'assistant ({chatbot.MODELE}) n'est pas encore installé sur ce poste. "
+                f"Installez-le une fois avec : ollama pull {chatbot.MODELE}")
+    return f"Erreur Ollama : {erreur}"
+
+
+def _outils_consultes(historique):
+    outils = [m["tool_name"] for m in historique[1:]
+              if isinstance(m, dict) and m.get("role") == "tool" and m.get("tool_name")]
+    return list(dict.fromkeys(outils))
+
+
+@app.post("/chat", response_model=ReponseChat)
+def poser_une_question(entree: QuestionChat):
+    """
+    Pose une question à l'assistant de supervision (Ollama + outils + procédures).
+    Sans état : chaque question repart des consignes, comme dans chatbot.repondre.
+    503 si Ollama ou un module du chatbot est indisponible, 429 si l'assistant est déjà occupé.
+    """
+    question = entree.message.strip()
+    if not question:
+        raise HTTPException(status_code=422, detail="La question est vide.")
+    try:
+        import chatbot      # import tardif : l'API de supervision démarre même sans Ollama
+        import httpx
+    except ImportError as e:
+        raise HTTPException(status_code=503, detail=f"Assistant indisponible : module manquant ({e.name}).")
+    if not _places_chat.acquire(timeout=1):
+        raise HTTPException(status_code=429, detail="L'assistant répond déjà à d'autres questions : réessayer dans un instant.")
+    try:
+        historique = [{"role": "system", "content": chatbot.CONSIGNES}]
+        try:
+            texte = chatbot.repondre(historique, question, langue=entree.langue)
+        except (httpx.ConnectError, ConnectionError):
+            raise HTTPException(status_code=503, detail="Ollama ne répond pas. Est-il lancé ? (ollama serve)")
+        except Exception as e:
+            detail = _erreur_ollama(e, chatbot)
+            if detail:
+                raise HTTPException(status_code=503, detail=detail)
+            raise
+    finally:
+        _places_chat.release()
+    return ReponseChat(reponse=texte, outils=_outils_consultes(historique))
+
+
+@app.post("/chat/flux")
+def poser_une_question_en_flux(entree: QuestionChat):
+    """
+    Comme POST /chat, mais la réponse arrive au fil de l'eau (une ligne JSON par événement, NDJSON) :
+      {"t": "texte"}                          une ligne de la réponse, dès qu'elle est écrite
+      {"fin": "réponse", "outils": [...]}     la réponse contrôlée (garde-fous appliqués) : elle remplace le texte reçu
+      {"erreur": "message", "statut": 503}    échec (Ollama arrêté, modèle absent...)
+    Les erreurs connues avant le début (question vide, assistant occupé) restent des réponses HTTP 422 / 429 / 503.
+    """
+    question = entree.message.strip()
+    if not question:
+        raise HTTPException(status_code=422, detail="La question est vide.")
+    try:
+        import chatbot
+        import httpx
+    except ImportError as e:
+        raise HTTPException(status_code=503, detail=f"Assistant indisponible : module manquant ({e.name}).")
+    if not _places_chat.acquire(timeout=1):
+        raise HTTPException(status_code=429, detail="L'assistant répond déjà à d'autres questions : réessayer dans un instant.")
+
+    file = queue.Queue()
+
+    def travail():
+        historique = [{"role": "system", "content": chatbot.CONSIGNES}]
+        try:
+            texte = chatbot.repondre(historique, question, au_fil=lambda t: file.put({"t": t}), langue=entree.langue)
+            file.put({"fin": texte, "outils": _outils_consultes(historique)})
+        except (httpx.ConnectError, ConnectionError):
+            file.put({"erreur": "Ollama ne répond pas. Est-il lancé ? (ollama serve)", "statut": 503})
+        except Exception as e:
+            detail = _erreur_ollama(e, chatbot)
+            file.put({"erreur": detail or f"Erreur interne de l'assistant ({type(e).__name__}).",
+                      "statut": 503 if detail else 500})
+        finally:
+            _places_chat.release()
+            file.put(None)
+
+    threading.Thread(target=travail, daemon=True).start()
+
+    def flux():
+        while (evenement := file.get()) is not None:
+            yield json.dumps(evenement, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(flux(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})

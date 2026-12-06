@@ -7,11 +7,13 @@ Tout reste sur le poste : aucune donnée n'est envoyée à un service extérieur
 
 Lancer :  python notifications.py      (lancé automatiquement par demarrer.ps1)
 """
+import os
 import time
 
 import httpx
 
-URL_API = "http://127.0.0.1:8000"
+URL_API = os.getenv("MILQ_API_URL", "http://127.0.0.1:8100")
+EN_TETES = {"X-API-Key": os.environ["MILQ_API_KEY"]} if os.getenv("MILQ_API_KEY") else {}
 INTERVALLE = 5                                     # secondes entre deux lectures
 NIVEAUX = {"OK": 0, "ALERTE": 1, "ANOMALIE": 2}
 
@@ -36,7 +38,7 @@ def main():
     connus = {}                                    # équipement -> niveau déjà notifié
     while True:
         try:
-            reponse = httpx.get(f"{URL_API}/etat", timeout=3)
+            reponse = httpx.get(f"{URL_API}/etat", timeout=3, headers=EN_TETES)
             reponse.raise_for_status()
             etat = reponse.json()
         except (httpx.HTTPError, ValueError):

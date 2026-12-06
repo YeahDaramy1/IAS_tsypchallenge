@@ -44,9 +44,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {children}
       </div>
       {checking && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black" role="status">
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-milk" role="status">
           <span className="sr-only">Vérification de la session…</span>
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">Session…</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink/55">Session…</span>
         </div>
       )}
     </SessionContext.Provider>

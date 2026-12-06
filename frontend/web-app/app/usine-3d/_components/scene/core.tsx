@@ -4,6 +4,8 @@
    et ne sont modifiés que dans la boucle de rendu (useFrame) ou des effets, jamais pendant le rendu React. */
 
 import { useFrame, type ThreeElements, type ThreeEvent } from "@react-three/fiber";
+import { translateCanvas } from "@/lib/i18n/core";
+import { useLang } from "@/lib/i18n/react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import * as THREE from "three";
 import { CATALOG } from "../../_lib/catalog";
@@ -200,11 +202,11 @@ export function Tag({ position, children, tone = "default", always = false }: { 
 }
 
 const TONES: Record<Tone, string> = {
-  default: "border-slate-500/60 bg-slate-900/85 text-slate-100",
-  ok: "border-emerald-400/70 bg-emerald-950/85 text-emerald-100",
-  warn: "border-amber-400/70 bg-amber-950/85 text-amber-100",
-  alarm: "border-red-400/80 bg-red-950/90 text-red-100",
-  info: "border-sky-400/70 bg-sky-950/85 text-sky-100",
+  default: "border-[#c9cdd2] bg-white/95 text-[#1c1f23]",
+  ok: "border-[#1e7b34] bg-white/95 text-[#1e7b34]",
+  warn: "border-[#5d636b] bg-white/95 text-[#1c1f23] font-semibold",
+  alarm: "border-[#b42318] bg-[#b42318] text-white",
+  info: "border-[#c9cdd2] bg-white/95 text-[#1c1f23]",
 };
 
 /** Couche HTML des étiquettes (hors Canvas). */
@@ -220,7 +222,7 @@ export function LabelLayer() {
               e.el = el;
             }}
             style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", display: "none" }}
-            className={`whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] leading-tight shadow ${TONES[e.tone]}`}
+            className={`whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-mono text-[12px] leading-tight ${TONES[e.tone]}`}
           >
             {e.content}
           </div>
@@ -273,12 +275,13 @@ export function useCanvasTexture(w: number, h: number, draw: (ctx: CanvasRenderi
     t.anisotropy = 4;
     return t;
   }, [w, h]);
+  const lang = useLang();
   useEffect(() => {
-    const ctx = (tex.image as HTMLCanvasElement).getContext("2d")!;
+    const ctx = translateCanvas((tex.image as HTMLCanvasElement).getContext("2d")!);
     draw(ctx, w, h);
     tex.needsUpdate = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tex, ...deps]);
+  }, [tex, lang, ...deps]);
   return tex;
 }
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { DeviceRegistry } from './devices';
+import { Esp32HttpWatcher } from './esp32-http.watcher';
 import { IngestService } from './ingest.service';
 import {
   GenealogyService,
@@ -20,6 +21,7 @@ import { PlatformStore } from './platform.store';
     ManualEventsService,
     GenealogyService,
     InvestigationService,
+    Esp32HttpWatcher,
   ],
   exports: [DeviceRegistry],
 })

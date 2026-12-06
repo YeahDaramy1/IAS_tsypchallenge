@@ -14,22 +14,22 @@ const provenanceStyles: Record<ProvenanceType, ProvenanceStyle> = {
   reel: {
     label: "Réel",
     icon: "reel",
-    className: "border-white/40 text-white",
+    className: "border-ink/48 text-ink",
   },
   manuel: {
     label: "Manuel",
     icon: "manuel",
-    className: "border-white/15 text-white/65",
+    className: "border-ink/18 text-ink/80",
   },
   simule: {
     label: "Simulé",
     icon: "simule",
-    className: "border-dashed border-white/35 text-white/65",
+    className: "border-dashed border-ink/42 text-ink/80",
   },
   algorithme: {
     label: "Algorithme",
     icon: "algorithme",
-    className: "border-[#2b3bff]/70 text-[#9aa4ff]",
+    className: "border-[#0369a1]/70 text-[#5b7fc4]",
   },
 };
 

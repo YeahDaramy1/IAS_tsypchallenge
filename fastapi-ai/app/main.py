@@ -7,7 +7,12 @@ from app.api.v1_iot import router as v1_iot_router
 from app.api.v1_sensors import router as v1_sensors_router
 from app.core.config import settings
 
+_dev = settings.environment == "development"
+
 app = FastAPI(
+    docs_url="/docs" if _dev else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _dev else None,
     title="MilkScan AI API",
     version="1.0.0",
     description=(
@@ -26,6 +31,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
-app.include_router(milkscan_router)
+if _dev:
+    app.include_router(milkscan_router)   # page de test des modèles : développement seulement
 app.include_router(v1_iot_router)
 app.include_router(v1_sensors_router)

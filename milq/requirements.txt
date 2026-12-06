@@ -1,6 +1,8 @@
 asyncua==2.0.1
 pyyaml==6.0.4
 fastapi==0.165.0
+# fastapi 0.165 calls opentelemetry._logs.get_logger with the 1.45 signature; 1.46.0 breaks every request (TypeError)
+opentelemetry-api==1.45.2
 uvicorn==0.55.0
 ollama==0.6.3
 httpx==0.29.0

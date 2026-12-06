@@ -1,4 +1,5 @@
 import asyncio
+import os
 import yaml
 from asyncua import Server, ua
 
@@ -26,7 +27,10 @@ async def main():
     # 1) Créer le serveur = la "machine virtuelle"
     server = Server()
     await server.init()
-    server.set_endpoint("opc.tcp://0.0.0.0:4840/laiterie/")
+    # Local par défaut : le serveur accepte les connexions anonymes et des écritures (consignes de vannes, pannes).
+    # OPCUA_HOST=0.0.0.0 l'ouvre au réseau : seulement sur un réseau de démonstration isolé.
+    hote = os.getenv("OPCUA_HOST", "127.0.0.1")
+    server.set_endpoint(f"opc.tcp://{hote}:4840/laiterie/")
     server.set_server_name(config["usine"])
     idx = await server.register_namespace("http://laiterie/")
 

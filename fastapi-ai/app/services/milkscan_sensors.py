@@ -17,6 +17,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from app.core.integrity import verify_model_file
+
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "sensors"
 MODEL_FILE = MODEL_DIR / "milkscan_prototype_classifier.joblib"
 
@@ -122,7 +124,10 @@ def characterize(m: dict) -> dict:
 
 @lru_cache
 def load_classifier() -> dict | None:
-    return joblib.load(MODEL_FILE) if MODEL_FILE.exists() else None
+    if not MODEL_FILE.exists():
+        return None
+    verify_model_file(MODEL_FILE)          # joblib.load exécute du code : l'empreinte du fichier doit correspondre
+    return joblib.load(MODEL_FILE)
 
 
 def classify(m: dict, ec25) -> dict:

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, register, type SignupRole } from "@/lib/auth-api";
 import { Checkbox, Field } from "./Field";
 import { SocialButtons } from "./SocialButtons";
+import { MilqWordmark } from "@/components/milk/MilqWordmark";
 import { ArrowIcon, LockIcon, MailIcon, UserIcon } from "./icons";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,8 +20,8 @@ type Errors = {
 };
 
 const ROLE_OPTIONS: { value: SignupRole; label: string; hint: string }[] = [
-  { value: "technicien", label: "Technician", hint: "Equipment, CIP, interventions" },
-  { value: "controle_qualite", label: "Quality Control", hint: "Reception, batches, analyses" },
+  { value: "technicien", label: "Technicien", hint: "Équipements, NEP, interventions" },
+  { value: "controle_qualite", label: "Contrôle qualité", hint: "Réception, lots, analyses" },
 ];
 
 type Props = { onSwitch: () => void };
@@ -40,12 +41,12 @@ export function SignupForm({ onSwitch }: Props) {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const next: Errors = {};
-    if (fullName.trim().length < 2) next.fullName = "Enter your full name.";
-    if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
-    if (password.length < 8) next.password = "At least 8 characters.";
-    if (confirm !== password) next.confirm = "Passwords do not match.";
-    if (!role) next.role = "Choose your role.";
-    if (!terms) next.terms = "You must accept the Terms & Privacy Policy.";
+    if (fullName.trim().length < 2) next.fullName = "Saisissez votre nom complet.";
+    if (!EMAIL_RE.test(email.trim())) next.email = "Saisissez une adresse e-mail valide.";
+    if (password.length < 8) next.password = "Au moins 8 caractères.";
+    if (confirm !== password) next.confirm = "Les mots de passe ne correspondent pas.";
+    if (!role) next.role = "Choisissez votre rôle.";
+    if (!terms) next.terms = "Vous devez accepter les conditions et la politique de confidentialité.";
     setErrors(next);
     setFormMessage(null);
     if (Object.keys(next).length || !role) return;
@@ -55,7 +56,7 @@ export function SignupForm({ onSwitch }: Props) {
       await register({ fullName: fullName.trim(), email: email.trim(), password, role });
       router.push("/dashboard");
     } catch (err) {
-      const text = err instanceof ApiError ? err.message : "Something went wrong.";
+      const text = err instanceof ApiError ? err.message : "Une erreur est survenue.";
       setFormMessage({ kind: "error", text });
     } finally {
       setLoading(false);
@@ -65,27 +66,28 @@ export function SignupForm({ onSwitch }: Props) {
   return (
     <form onSubmit={handleSubmit} noValidate className="auth-form">
       <header className="auth-header">
+        <MilqWordmark className="auth-wordmark" />
         <h1 className="auth-title">
-          Create <span className="auth-accent">Account</span>
+          Créer un compte
         </h1>
-        <p className="auth-subtitle">Join us today to access your secure workspace</p>
+        <p className="auth-subtitle">Rejoignez l’espace de travail de votre laiterie.</p>
       </header>
 
       <div className="auth-fields">
         <Field
-          label="Full Name"
+          label="Nom complet"
           icon={<UserIcon />}
-          placeholder="Alex Johnson"
+          placeholder="Amira Ben Salah"
           autoComplete="name"
           value={fullName}
           onChange={setFullName}
           error={errors.fullName}
         />
         <Field
-          label="Email Address"
+          label="Adresse e-mail"
           type="email"
           icon={<MailIcon />}
-          placeholder="name@domain.com"
+          placeholder="nom@laiterie.tn"
           autoComplete="email"
           value={email}
           onChange={setEmail}
@@ -93,7 +95,7 @@ export function SignupForm({ onSwitch }: Props) {
         />
         <div className="auth-twoCols">
           <Field
-            label="Password"
+            label="Mot de passe"
             type="password"
             icon={<LockIcon />}
             placeholder="••••••••"
@@ -103,7 +105,7 @@ export function SignupForm({ onSwitch }: Props) {
             error={errors.password}
           />
           <Field
-            label="Confirm Password"
+            label="Confirmer le mot de passe"
             type="password"
             icon={<LockIcon />}
             placeholder="••••••••"
@@ -114,8 +116,8 @@ export function SignupForm({ onSwitch }: Props) {
           />
         </div>
         <fieldset className="auth-field auth-roleSet">
-          <legend className="auth-label">Role</legend>
-          <div className="auth-roles" role="radiogroup" aria-label="Role">
+          <legend className="auth-label">Rôle</legend>
+          <div className="auth-roles" role="radiogroup" aria-label="Rôle">
             {ROLE_OPTIONS.map((o) => (
               <label key={o.value} className={`auth-role ${role === o.value ? "auth-roleOn" : ""}`}>
                 <input
@@ -135,7 +137,7 @@ export function SignupForm({ onSwitch }: Props) {
       </div>
 
       <Checkbox checked={terms} onChange={setTerms} error={errors.terms}>
-        I agree to the Terms &amp; Privacy Policy
+        J’accepte les conditions d’utilisation et la politique de confidentialité
       </Checkbox>
 
       {formMessage && (
@@ -145,22 +147,22 @@ export function SignupForm({ onSwitch }: Props) {
       )}
 
       <button type="submit" className="auth-primary" disabled={loading}>
-        {loading ? <span className="auth-spinner" aria-label="Creating account" /> : (
+        {loading ? <span className="auth-spinner" aria-label="Création du compte" /> : (
           <>
-            Create Account <ArrowIcon width={17} height={17} />
+            Créer le compte <ArrowIcon width={17} height={17} />
           </>
         )}
       </button>
 
       <SocialButtons
-        label="Or sign up with"
-        onSelect={(p) => setFormMessage({ kind: "info", text: `${p} sign-up is coming soon.` })}
+        label="Ou s’inscrire avec"
+        onSelect={(p) => setFormMessage({ kind: "info", text: `Inscription avec ${p} bientôt disponible.` })}
       />
 
       <p className="auth-switchText">
-        Already have an account?{" "}
+        Déjà un compte ?{" "}
         <button type="button" className="auth-switchLink" onClick={onSwitch}>
-          Sign In
+          Se connecter
         </button>
       </p>
     </form>

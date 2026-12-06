@@ -20,7 +20,7 @@ if (Test-Path $fichierProcessus) {
 }
 
 # 2) Sécurité : tout programme encore présent sur les ports de l'usine, de l'API et du chat
-$restants = Get-NetTCPConnection -State Listen -LocalPort 4840, 8000, 8501 -ErrorAction SilentlyContinue
+$restants = Get-NetTCPConnection -State Listen -LocalPort 4840, 8100, 8501 -ErrorAction SilentlyContinue
 foreach ($c in $restants) {
     Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue
 }

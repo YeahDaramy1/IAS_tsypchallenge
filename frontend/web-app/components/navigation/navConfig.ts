@@ -45,13 +45,6 @@ const config = [
     hint: "Vue d’ensemble de la plateforme : données temps réel du jumeau numérique.",
   },
   {
-    label: "Capteurs IoT",
-    icon: "integrations",
-    path: "/iot",
-    allowedRoles: ALL_ROLES,
-    hint: "Messages ESP32 et simulation : validation, doublons, démarrages de production.",
-  },
-  {
     label: "Jumeau numérique 3D",
     icon: "operations",
     path: "/usine-3d",
@@ -64,37 +57,18 @@ const config = [
     allowedRoles: PRODUCTION_ROLES,
     children: [
       {
-        label: "Réception matières premières",
-        icon: "reception",
-        path: "/production/reception",
+        label: "Événements",
+        icon: "evenements",
+        path: "/production/evenements",
         allowedRoles: PRODUCTION_ROLES,
       },
       {
-        label: "Cuves et transferts",
-        icon: "cuves",
-        path: "/production/cuves",
-        allowedRoles: PRODUCTION_ROLES,
-      },
-      {
-        label: "Lots de production",
+        label: "Archive des lots",
         icon: "lots",
-        path: "/production/lots",
-        allowedRoles: PRODUCTION_ROLES,
-      },
-      {
-        label: "Lots de produits finis",
-        icon: "produitsFinis",
-        path: "/production/produits-finis",
+        path: "/production/archive",
         allowedRoles: PRODUCTION_ROLES,
       },
     ],
-  },
-  {
-    label: "Événements",
-    icon: "evenements",
-    path: "/evenements",
-    allowedRoles: ALL_ROLES,
-    hint: "Liste, filtres et déclaration manuelle d’événements.",
   },
   {
     label: "Consommables & Interventions",

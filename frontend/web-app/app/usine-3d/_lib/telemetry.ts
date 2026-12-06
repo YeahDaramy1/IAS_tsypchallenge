@@ -59,6 +59,8 @@ export function buildSnapshot(s: SimState, sessionId: string) {
       batchId: b?.id ?? "",
     },
     line: s.line,
+    /** Anomalie de l'échangeur E-301 (scénario 6), affichée en alerte au tableau de bord */
+    exchanger: s.exchanger === "active" ? "ANOMALIE" : "OK",
     cip: {
       active: s.cip.active,
       phase: s.cip.active ? CIP_PHASES[s.cip.phase].label : null,
@@ -139,6 +141,7 @@ export function buildSnapshot(s: SimState, sessionId: string) {
       milkscan: x.milkscan?.decision ?? null,
       pasteurization: x.pasteurization.status,
       diversions: x.pasteurization.diversions,
+      exposedVolume: Math.round(x.pasteurization.exposedVolume),
       tankId: x.tankId,
       verification: x.lab2 ? `labo ${x.lab2}` : (x.screening2?.decision ?? null),
       release: x.arrivalTime === null ? "À VENIR" : x.release,

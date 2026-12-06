@@ -99,8 +99,8 @@ Lancer-Fenetre "USINE" "serveur_laiterie.py"
 Attendre-Port 4840 "Usine" | Out-Null
 
 Etape "API et moteur de règles"
-Lancer-Fenetre "API" "-m uvicorn api:app"
-Attendre-Port 8000 "API" | Out-Null
+Lancer-Fenetre "API" "-m uvicorn api:app --host 127.0.0.1 --port 8100"
+Attendre-Port 8100 "API" | Out-Null
 
 Etape "Interface web du chatbot"
 Lancer-Fenetre "CHAT" "-m streamlit run app.py --server.headless true"
@@ -111,11 +111,11 @@ Lancer-Fenetre "NOTIFICATIONS" "notifications.py"
 
 # --- 4. Ouverture des pages ---
 Start-Process "http://localhost:8501"
-Start-Process "http://localhost:3000"
+Start-Process "http://localhost:3300"
 
 Write-Host "`nLaiterie virtuelle démarrée." -ForegroundColor Green
 Write-Host "  Chatbot  : http://localhost:8501"
-Write-Host "  Grafana  : http://localhost:3000"
-Write-Host "  API      : http://127.0.0.1:8000/docs"
+Write-Host "  Grafana  : http://localhost:3300"
+Write-Host "  API      : http://127.0.0.1:8100/docs"
 Write-Host "  Pannes   : .\.venv\Scripts\python.exe panne.py liste"
 Write-Host "  Arrêt    : .\arreter.ps1"
